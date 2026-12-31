@@ -8,7 +8,10 @@ let context;
 let workletReady;
 
 export function audioContext() {
-  context ??= new AudioContext({ latencyHint: "interactive" });
+  if (!context) {
+    context = new AudioContext({ latencyHint: "interactive" });
+    nameDevices().catch(() => {}); // sends sound to the picked output, even if the microphone stays off
+  }
   if (context.state === "suspended") context.resume();
   speakers(context); // so extra outputs start inside a click too
   return context;
@@ -21,9 +24,8 @@ async function nameDevices() {
   const all = (await navigator.mediaDevices?.enumerateDevices()) ?? [];
   if (window.Phone) return (devices = window.Phone.output());
   const label = (kind, id) => all.find((d) => d.kind === kind && d.deviceId === id)?.label ?? "";
-  const output = label("audiooutput", "default").replace(/^Default - /, "");
+  const output = updateOutputs(all, label("audiooutput", "default").replace(/^Default - /, ""));
   const chosen = state.settings?.mic_id;
-  updateOutputs(all, output);
   const input = (chosen && label("audioinput", chosen)) || label("audioinput", "default").replace(/^Default - /, "");
   pairs.clear();
   for (const d of all) if (d.kind === "audioinput" && output && d.label) pairs.set(d.deviceId, `${output} + ${d.label.replace(/^Default - /, "")}`);

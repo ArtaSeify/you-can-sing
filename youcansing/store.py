@@ -18,11 +18,12 @@ ID_PATTERN = re.compile(r"^[a-z0-9-]{1,64}$")
 
 # Each person has their own copy of these, except that the microphone and its
 # delay belong to the computer.
-DEVICE = ("mic_id", "latency_ms", "delays", "sound_profiles", "sound_profile", "extra_outputs", "output_offsets", "find_lyrics", "group", "check_updates")
+DEVICE = ("mic_id", "output_id", "latency_ms", "delays", "sound_profiles", "sound_profile", "extra_outputs", "output_offsets", "find_lyrics", "group", "check_updates")
 DEFAULTS = {
     "profile": {"low": None, "high": None, "tested_at": None},
     "settings": {
         "mic_id": "",
+        "output_id": "",  # the main output; empty means whatever Windows uses
         "latency_ms": 60,
         # Measured for each pair of headphones: {name: {"total": ms, "output": ms}}
         "delays": {},

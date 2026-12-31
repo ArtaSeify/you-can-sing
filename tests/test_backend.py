@@ -170,6 +170,16 @@ def test_upload_edit_and_delete(client, monkeypatch):
     assert not folder.exists()
 
 
+def test_the_main_output_is_kept_for_every_singer(client):
+    assert client.get("/api/state").json()["settings"]["output_id"] == ""
+    client.put("/api/settings", json={"output_id": "abc"})
+    client.post("/api/people", json={"name": "Second"})
+    assert client.get("/api/state").json()["settings"]["output_id"] == "abc"
+    client.put("/api/settings", json={"output_id": ""})
+    assert client.get("/api/state").json()["settings"]["output_id"] == ""
+    assert client.put("/api/settings", json={"output_id": "x" * 201}).status_code == 422
+
+
 def test_extra_outputs_are_kept(client):
     saved = client.put("/api/settings", json={"extra_outputs": ["abc"], "output_offsets": {"A + B": -120}}).json()
     assert saved["extra_outputs"] == ["abc"] and saved["output_offsets"] == {"A + B": -120}

@@ -43,6 +43,19 @@ export const cover = (song) =>
     ? h("img.cover", { src: `api/songs/${song.id}/cover`, alt: "", loading: "lazy" })
     : h("span.cover", { ariaHidden: "true" }, song.sheet || song.attached ? "𝄞" : "♪");
 
+/** Text without capitals, accents, or punctuation, so "dont" finds "Don't". */
+const plain = (text) =>
+  text.normalize("NFD").replace(/[\p{M}'’]/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Whether every word typed is somewhere in the song's title, artist, album, year, or genre. */
+export function matches(song, typed) {
+  const { album, year, genre } = song.details ?? {};
+  const title = plain(song.title);
+  // The title without spaces too: files are often named like "MySongTitle".
+  const text = [title, title.replaceAll(" ", ""), plain([song.artist, album, year, genre].filter(Boolean).join(" "))].join(" ");
+  return plain(typed).split(" ").every((word) => text.includes(word));
+}
+
 /** One song in a list. Pass refresh to allow removing and retrying it. */
 export function songRow(song, refresh) {
   const { status } = song;
@@ -186,21 +199,31 @@ export function songs(page, go) {
     h("a.button", { href: "#library" }, "Find free songs"),
     button("Choose songs", () => local.addSongs().catch((error) => toast(error.message)), "primary"),
   );
+  const query = h("input.search", {
+    type: "search",
+    placeholder: "Search by title, artist, album, or year",
+    ariaLabel: "Search songs",
+    oninput: () => draw(),
+  });
+  const nothing = h("p.quiet", { role: "status", hidden: true });
   const filters = h(".tabs", { role: "group", ariaLabel: "Filter songs" });
   const mine = h(".list");
   // Everything the app plays itself, easiest first.
   const groups = [
     ["Starter songs", "", (s) => s.level < 4],
     ["Beginner+ songs", "A small step up: wider ranges, bigger jumps, and trickier rhythms.", (s) => s.level >= 4],
-  ].map(([title, about, has]) => ({ title, about, has, list: h(".list") }));
+  ].map(([title, about, has]) => {
+    const list = h(".list");
+    return { title, has, list, parts: [h("h2", title), about ? h("p.quiet", about) : null, list].filter(Boolean) };
+  });
   const update = h(".update");
   const names = together().map((p) => p.name).join(", ");
   const singers = button(names ? "Change singers" : "Sing together", async () => {
     if (await chooseSingers()) go("songs");
   });
   const heading = h(".row", h("h1.grow", "Songs"), names ? h("span.quiet", `Singing together: ${names}`) : null, singers);
-  page.append(heading, local ? phoneAdd : drop, pcNote, update, filters, mine);
-  for (const { title, about, list } of groups) page.append(h("h2", title), about ? h("p.quiet", about) : "", list);
+  page.append(heading, local ? phoneAdd : drop, pcNote, update, query, filters, nothing, mine);
+  for (const { parts } of groups) page.append(...parts);
 
   if (state.profile.low === null) {
     filters.append(
@@ -229,6 +252,7 @@ export function songs(page, go) {
   }
 
   function shown(song) {
+    if (!matches(song, query.value)) return false;
     if (filter === "all" || song.status.state !== "ready") return true;
     if (!song.fit) return false;
     return (filter === "fits" ? song.fit.better : song.fit.verdict) !== "hard";
@@ -271,11 +295,24 @@ export function songs(page, go) {
           ]
         : []),
     );
+    // A search only shows the parts of the page where it found something.
+    const searching = query.value.trim() !== "";
     mine.replaceChildren(
       ...rows(own, own.length ? "None of your songs match this filter." : "Songs you add appear here."),
     );
-    for (const { title, has, list } of groups)
-      list.replaceChildren(...rows(all.filter((s) => s.starter && !s.scale && has(s)), `No ${title.toLowerCase()} match this filter.`));
+    mine.hidden = searching && !own.some(shown);
+    for (const { title, has, list, parts } of groups) {
+      const songs = all.filter((s) => s.starter && !s.scale && has(s));
+      list.replaceChildren(...rows(songs, `No ${title.toLowerCase()} match this filter.`));
+      for (const part of parts) part.hidden = searching && !songs.some(shown);
+    }
+    const none = searching && mine.hidden && groups.every(({ list }) => list.hidden);
+    nothing.hidden = !none;
+    nothing.replaceChildren(
+      ...(none
+        ? [`No songs match “${query.value.trim()}”${filter === "all" ? "" : " with this filter"}. You can also look in the `, h("a", { href: "#library" }, "free songs"), "."]
+        : []),
+    );
   }
 
   async function refresh() {
@@ -299,6 +336,7 @@ export function songs(page, go) {
   }
 
   async function add(files) {
+    if (files.length) query.value = ""; // so the new songs show up
     for (const file of [...files]) {
       const form = new FormData();
       form.append("file", file);

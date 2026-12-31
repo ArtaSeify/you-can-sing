@@ -1,13 +1,17 @@
 // Playing through more than one output at once, such as headphones and speakers.
 //
-// Everything audible goes into one node. It leads to the main output (whatever
-// Windows uses) and to one audio element per extra output. Outputs differ in how
+// Everything audible goes into one node. It leads to the main output (the one
+// picked in Settings, or whatever Windows uses) and to one audio element per extra output. Outputs differ in how
 // late they play, so each path has a delay that lines it up with the slowest.
 
 import { state } from "./ui.js";
 
 let bus; // {ctx, input, main: DelayNode, stream}
 let main = ""; // name of the main output
+let mainId = ""; // its id, or empty for whatever Windows uses
+let sentTo = ""; // where the main output was last pointed
+let moving = Promise.resolve();
+let found = []; // every output: [{id, name}]
 let available = []; // extra outputs that could be used: [{id, name}]
 const playing = new Map(); // id -> {element, delay: DelayNode}
 
@@ -21,6 +25,7 @@ const pair = (name) => `${main} + ${name}`;
 export const offsetOf = (name) => state.settings.output_offsets?.[pair(name)] ?? 0;
 export const offsetsWith = (name, ms) => ({ ...state.settings.output_offsets, [pair(name)]: ms });
 export const extraOutputs = () => available;
+export const allOutputs = () => found;
 
 /** How long the main output waits for the slowest extra one, in ms. */
 export const extraDelay = () => Math.max(0, ...wanted().map((o) => -offsetOf(o.name)));
@@ -42,6 +47,13 @@ export function arrange() {
   if (!bus) return;
   const { ctx } = bus;
   const outputs = wanted();
+  if (sentTo !== mainId) {
+    const id = (sentTo = mainId);
+    moving = moving.then(() => ctx.setSinkId(id)).catch((error) => {
+      console.warn(`Main output: ${error.message}`);
+      if (sentTo === id) sentTo = null; // the next call tries again
+    });
+  }
   for (const [id, { element, delay }] of playing) {
     if (outputs.some((o) => o.id === id)) continue;
     bus.input.disconnect(delay);
@@ -73,13 +85,19 @@ export function arrange() {
   }
 }
 
-/** Called with the current devices whenever they may have changed. */
-export function updateOutputs(devices, mainName) {
-  main = mainName;
-  available = devices
-    .filter((d) => d.kind === "audiooutput" && d.label && !["default", "communications"].includes(d.deviceId) && d.label !== mainName)
+/** Called with the current devices whenever they may have changed. usual: the name of
+ * the output Windows uses. Returns the name of the main output. */
+export function updateOutputs(devices, usual) {
+  found = devices
+    .filter((d) => d.kind === "audiooutput" && d.label && !["default", "communications"].includes(d.deviceId))
     .map((d) => ({ id: d.deviceId, name: d.label }));
+  // While the picked output is unplugged, sound goes where Windows sends it.
+  const picked = found.find((o) => o.id === state.settings?.output_id);
+  main = picked?.name ?? usual;
+  mainId = picked?.id ?? "";
+  available = found.filter((o) => o.name !== main);
   arrange();
+  return main;
 }
 
 /** A steady click on every output, to line them up by ear. Returns a function that stops it. */

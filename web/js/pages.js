@@ -1,8 +1,8 @@
 // Home, lessons, voice, and settings pages.
 
-import { Mic, audioContext, delayChanges, deviceName, micProblem, ownDelays, soundProfile, tone } from "./audio.js";
+import { Mic, audioContext, delayChanges, deviceName, micProblem, ownDelays, refreshDevices, soundProfile, tone } from "./audio.js";
 import { delayTest } from "./delay.js";
-import { arrange, beat, extraOutputs, offsetOf, offsetsWith } from "./outputs.js";
+import { allOutputs, arrange, beat, extraOutputs, offsetOf, offsetsWith } from "./outputs.js";
 import { exerciseCard } from "./exercises.js";
 import { LESSONS } from "./lessons.js";
 import { pcPanel, phonePanel } from "./link.js";
@@ -261,7 +261,27 @@ export function settings(page, go) {
     listen();
   }
 
-  // --- More outputs
+  // --- Outputs
+  const speaker = h("select", {
+    onchange: async () => {
+      await save({ output_id: speaker.value });
+      audioContext();
+      await refreshDevices().catch((error) => toast(error.message));
+      if (closed) return;
+      showDelay();
+      showOutputs();
+    },
+  });
+  function showSpeaker() {
+    const id = state.settings.output_id;
+    const found = allOutputs();
+    speaker.replaceChildren(
+      h("option", { value: "" }, "Windows default"),
+      ...found.map((o) => h("option", { value: o.id }, o.name)),
+      ...(id && !found.some((o) => o.id === id) ? [h("option", { value: id }, "Not connected (using Windows default)")] : []),
+    );
+    speaker.value = id;
+  }
   const outputs = h(".outputs");
   const beatButton = button("Play a beat", () => {
     if (stopBeat) return hushBeat();
@@ -275,6 +295,7 @@ export function settings(page, go) {
     beatButton.textContent = "Play a beat";
   }
   function showOutputs() {
+    showSpeaker();
     const found = extraOutputs();
     const chosen = state.settings.extra_outputs ?? [];
     const rows = found.map(({ id, name }) => {
@@ -357,6 +378,15 @@ export function settings(page, go) {
       h(".level", bar),
       heard,
     ),
+    local ? null : h(
+      "section.panel",
+      h("h2", "Sound output"),
+      h("label.field", "Play through", speaker),
+      h("p.quiet", "Every singer uses this. If it's unplugged, sound goes where Windows sends it until it's back."),
+      h("h3", "Also play on"),
+      h("p", "Tick others to play there too, such as speakers alongside your headphones."),
+      outputs,
+    ),
     h(
       "section.panel",
       h("h2", "Sound delay"),
@@ -368,12 +398,6 @@ export function settings(page, go) {
       h("p.quiet", "Fine-tuning: if your line looks late, raise the first. If the notes scroll past before you hear them, raise the second."),
       singing.row,
       picture.row,
-    ),
-    local ? null : h(
-      "section.panel",
-      h("h2", "Play on more outputs"),
-      h("p", "Sound goes to the output Windows uses. Tick others to play there too, such as speakers alongside your headphones."),
-      outputs,
     ),
     local ? null : phonePanel(),
     local ? null : h(

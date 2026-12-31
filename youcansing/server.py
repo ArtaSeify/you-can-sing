@@ -234,6 +234,7 @@ class GroupSinger(BaseModel):
 
 class Settings(BaseModel):
     mic_id: Optional[str] = None
+    output_id: Optional[str] = Field(None, max_length=200)
     latency_ms: Optional[int] = Field(None, ge=0, le=600)
     delays: Optional[dict[str, Delay]] = Field(None, max_length=50)
     sound_profiles: Optional[list[SoundProfile]] = Field(None, max_length=30)

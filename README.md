@@ -129,10 +129,11 @@ two delays per pair of headphones and microphone: when you hear a sound, and whe
 Settings can also hold named sound profiles, each with its own delays, shared by every singer. Pick one there or on the sing page.
 *Automatic* goes by the headphones instead.
 
-## More than one output
+## Sound outputs
 
-Settings › Play on more outputs plays through others besides the one Windows uses (`outputs.js`). Each pair has its own
-timing, set by ear, because outputs differ in how late they play. The Android app plays through one output only.
+Settings › Sound output picks what songs play through; at first that's whatever Windows uses. It can also play on others at the
+same time (`outputs.js`). Each pair has its own timing, set by ear, because outputs differ in how late they play. The Android
+app plays through one output only.
 
 ## Sharing the app
 
