@@ -3,7 +3,6 @@
     <string name="app_name">You Can Sing!</string>
     <string name="share">Add to You Can Sing!</string>
     <color name="ground">#10201D</color>
-    <color name="icon_ground">#17302B</color>
     <style name="App" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ground</item>
         <item name="android:statusBarColor">@color/ground</item>

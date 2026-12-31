@@ -82,6 +82,9 @@ def main():
 
     import webview
 
+    from . import taskbar
+
+    taskbar.claim()
     origin = f"http://127.0.0.1:{port}"
     try:
         allow_microphone(origin)
@@ -98,7 +101,15 @@ def main():
     )  # fmt: skip
     updates.close_app = window.destroy
     window.events.loaded += updates.started
-    webview.start(private_mode=False, storage_path=str(store.DATA / "webview"))
+
+    def shown():
+        try:
+            taskbar.describe_window(window.native.Handle.ToInt64())
+        except OSError as error:  # only pinning suffers
+            print(f"Taskbar: {error}")
+
+    window.events.shown += shown
+    webview.start(icon=str(taskbar.ICON), private_mode=False, storage_path=str(store.DATA / "webview"))
     server.should_exit = True
     thread.join(timeout=5)
 
