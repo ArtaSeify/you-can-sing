@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>You Can Sing! for Android</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; padding: 32px 22px; background: #10201d; color: #f3ead7; font: 17px/1.5 system-ui, sans-serif; }
+      main { max-width: 460px; margin: auto; }
+      h1 { font: 600 32px/1.15 Georgia, serif; margin: 0 0 8px; }
+      section { margin-top: 20px; padding: 20px; background: #18322d; border-radius: 14px; }
+      h2 { font-size: 19px; margin: 0 0 6px; }
+      p { margin: 0 0 14px; color: #b3bfae; }
+      a.button { display: block; padding: 14px; text-align: center; border-radius: 10px; background: #e9b44c; color: #21190a; font-weight: 600; text-decoration: none; }
+      .code { margin: 14px 0 0; }
+      b { color: #f3ead7; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>You Can Sing!</h1>
+      <p>Two steps, on your Android phone.</p>
+      <section>
+        <h2>1. Install the app</h2>
+        <p>Open the file when it has downloaded. Android asks you to allow installing from your browser the first time.</p>
+        <a class="button" href="YouCanSing.apk">Download the app</a>
+      </section>
+      <section>
+        <h2>2. Connect it to your PC</h2>
+        <p>Come back to this page once the app is installed.</p>
+        <a class="button" id="connect" href="#">Connect</a>
+        <p class="code" id="code"></p>
+      </section>
+    </main>
+    <script>
+      const code = location.hash.slice(1).replace(/[^A-Z0-9]/g, "");
+      const text = document.getElementById("code");
+      const link = (hosts) => {
+        const query = new URLSearchParams({ hosts: hosts.join(","), port: location.port, code });
+        document.getElementById("connect").href =
+          `intent://connect?${query}#Intent;scheme=singingapp;package=local.singingapp;end`;
+      };
+      if (code) {
+        link([location.hostname]);
+        fetch("hosts").then((r) => r.json()).then((r) => link([...new Set([location.hostname, ...r.hosts])]));
+        text.append("Nothing happens? Open the app, go to Settings, and type ");
+        for (const [i, part] of [location.host, " and ", code].entries()) {
+          const b = document.createElement(i === 1 ? "span" : "b");
+          b.textContent = part;
+          text.append(b);
+        }
+        text.append(".");
+      } else {
+        document.getElementById("connect").hidden = true;
+        text.textContent = "Scan the code in the PC app's settings again to connect.";
+      }
+    </script>
+  </body>
+</html>

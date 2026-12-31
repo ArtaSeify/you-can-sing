@@ -1,0 +1,10 @@
+.venv/
+.tools/
+models/
+data/
+__pycache__/
+.pytest_cache/
+*.lnk
+data-test/
+dist/
+.update/
