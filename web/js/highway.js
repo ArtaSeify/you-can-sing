@@ -1,4 +1,5 @@
 // The scrolling picture of a song: bars for the singer's notes, a line for yours.
+// Songs in a language read from right to left run that way too, so their words read in order.
 
 import { isNatural, noteName } from "./music.js";
 
@@ -29,6 +30,7 @@ export class Highway {
     this.ctx = canvas.getContext("2d");
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(canvas);
+    this.rtl = false; // time runs from right to left
     this.plain = false; // leave out everything about what is being sung
     this.setNotes([]);
     this.resize();
@@ -94,10 +96,12 @@ export class Highway {
     if (this.plain) voices = [];
     this.low += (this.goal[0] - this.low) * 0.08;
     this.high += (this.goal[1] - this.high) * 0.08;
-    const nowX = LEFT + (width - LEFT) * NOW;
-    const x = (at) => nowX + (at - position) * PER_SECOND;
-    const from = position - (nowX - LEFT) / PER_SECOND;
-    const to = position + (width - nowX) / PER_SECOND;
+    const past = (width - LEFT) * NOW; // pixels
+    const nowX = this.rtl ? width - LEFT - past : LEFT + past;
+    const x = (at) => nowX + (at - position) * PER_SECOND * (this.rtl ? -1 : 1);
+    const from = position - past / PER_SECOND;
+    const to = position + (width - LEFT - past) / PER_SECOND;
+    const edge = this.rtl ? 0 : LEFT; // where the notes' part of the picture begins
     const row = height / (this.high - this.low);
     ctx.clearRect(0, 0, width, height);
 
@@ -110,18 +114,18 @@ export class Highway {
       const isC = m % 12 === 0;
       ctx.strokeStyle = isC ? COLORS.gridC : COLORS.grid;
       ctx.beginPath();
-      ctx.moveTo(LEFT, y);
-      ctx.lineTo(width, y);
+      ctx.moveTo(edge, y);
+      ctx.lineTo(edge + width - LEFT, y);
       ctx.stroke();
       if (row > 11 || isC) {
         ctx.fillStyle = COLORS.label;
-        ctx.fillText(noteName(m), LEFT > 40 ? 14 : 5, y);
+        ctx.fillText(noteName(m), (this.rtl ? width - LEFT : 0) + (LEFT > 40 ? 14 : 5), y);
       }
     }
 
     ctx.save();
     ctx.beginPath();
-    ctx.rect(LEFT, 0, width - LEFT, height);
+    ctx.rect(edge, 0, width - LEFT, height);
     ctx.clip();
 
     for (const [times, color] of [[this.beats, COLORS.beat], [this.bars, COLORS.measure]]) {
@@ -141,10 +145,11 @@ export class Highway {
       for (const [i, note] of lane.notes.entries()) {
         if (note.end < from || note.start > to) continue;
         const active = note.start <= position && position < note.end;
-        const [a, w] = [x(note.start), (note.end - note.start) * PER_SECOND];
+        const w = Math.max(3, (note.end - note.start) * PER_SECOND);
+        const a = this.rtl ? x(note.start) - w : x(note.start);
         const y = Math.max(thick / 2, Math.min(height - thick / 2, this.y(note.midi)));
         ctx.beginPath();
-        ctx.roundRect(a, y - thick / 2, Math.max(3, w), thick, 5);
+        ctx.roundRect(a, y - thick / 2, w, thick, 5);
         if (note.listen) {
           ctx.setLineDash([5, 4]);
         } else {
@@ -158,7 +163,8 @@ export class Highway {
             const part = note.start < position && !this.plain ? share(i) : 0;
             if (part <= 0.02) continue;
             ctx.fillStyle = color;
-            ctx.fillRect(a, y - thick / 2 + k * strip, Math.max(3, w * part), strip);
+            const sung = Math.max(3, w * part);
+            ctx.fillRect(this.rtl ? a + w - sung : a, y - thick / 2 + k * strip, sung, strip);
           }
           ctx.restore();
         }
@@ -208,22 +214,26 @@ export class Highway {
   drawWords(from, to, x, position, thick) {
     const { ctx } = this;
     ctx.font = "600 15px 'Segoe UI Variable Text','Segoe UI',sans-serif";
+    ctx.direction = this.rtl ? "rtl" : "ltr";
+    ctx.textAlign = "start"; // each word begins where it's sung and runs the way it's read
     let edge = -Infinity;
     let raised = 0;
     for (const { at, text, midi } of this.words) {
       if (at < from - 1 || at > to) continue;
-      const left = x(at);
+      const start = x(at);
+      const along = this.rtl ? -start : start;
       // Fast syllables take turns on two rows so they don't cover each other.
-      raised = left < edge ? 1 - raised : 0;
-      edge = left + ctx.measureText(text).width + 6;
+      raised = along < edge ? 1 - raised : 0;
+      edge = along + ctx.measureText(text).width + 6;
       const y = Math.min(this.height - 9 - raised * 17, this.y(midi) + thick / 2 + 12 + raised * 17);
       ctx.lineWidth = 4;
       ctx.lineJoin = "round";
       ctx.strokeStyle = "#0b1715";
-      ctx.strokeText(text, left, y);
+      ctx.strokeText(text, start, y);
       ctx.fillStyle = at < position - 0.4 ? COLORS.wordDone : COLORS.word;
-      ctx.fillText(text, left, y);
+      ctx.fillText(text, start, y);
     }
+    ctx.direction = "ltr";
   }
 
   drawTrace(trace, from, x, color, down) {
@@ -271,11 +281,12 @@ export class Highway {
     const text = label + (ok === false ? (diff > 0 ? "  ↓ lower" : "  ↑ higher") : "");
     ctx.font = "600 14px 'Segoe UI Variable Text','Segoe UI',sans-serif";
     const w = ctx.measureText(text).width + 18;
+    const left = this.rtl ? nowX + 16 : nowX - w - 16; // over what's already sung
     ctx.beginPath();
-    ctx.roundRect(nowX - w - 16, labelY - 13, w, 26, 13);
+    ctx.roundRect(left, labelY - 13, w, 26, 13);
     ctx.fill();
     ctx.fillStyle = "#10201D";
-    ctx.fillText(text, nowX - w - 7, labelY + 0.5);
+    ctx.fillText(text, left + 9, labelY + 0.5);
   }
 
   close() {

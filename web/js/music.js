@@ -40,6 +40,14 @@ export const median = (values) => {
   return s.length ? s[s.length >> 1] : NaN;
 };
 
+const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+/** Whether text is mostly in a script read from right to left, such as Farsi, Arabic, or Hebrew. Or with any: has some of it. */
+export const rightToLeft = (text, any = false) => {
+  const letters = text.match(/\p{L}/gu) ?? [];
+  const found = letters.filter((c) => RTL.test(c)).length;
+  return any ? found > 0 : found > letters.length / 2;
+};
+
 export const clock = (seconds) => {
   const s = Math.max(0, Math.round(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;

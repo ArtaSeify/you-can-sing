@@ -6,7 +6,7 @@ import { delayTest } from "./delay.js";
 import { groupKey } from "./fit.js";
 import { Choir, chooseSingers, delayFor, saveScores, scoreboard, together } from "./group.js";
 import { Highway } from "./highway.js";
-import { clock, noteName } from "./music.js";
+import { clock, noteName, rightToLeft } from "./music.js";
 import { Scorer } from "./score.js";
 import { SheetView } from "./score-sheet.js";
 import { profilePick } from "./sound-profiles.js";
@@ -90,6 +90,7 @@ function stage(page, song, go) {
   // --- Layout
   const canvas = h("canvas.highway");
   const highway = new Highway(canvas);
+  highway.rtl = rightToLeft(lines.map((line) => line.text).join(" "));
   const lineNow = h("p.lyric");
   const lineNext = h("p.lyric.next");
   const scoreText = h("strong.score", "–");
@@ -205,7 +206,7 @@ function stage(page, song, go) {
           "button.part",
           { type: "button", onclick: () => practice(part) },
           h("span.quiet.fixed", clock(part.start)),
-          h("span.grow", part.text ?? `Phrase ${i + 1}`),
+          h("span.grow", { dir: "auto" }, part.text ?? `Phrase ${i + 1}`),
           score,
         ),
       );
@@ -238,7 +239,7 @@ function stage(page, song, go) {
       busy,
       count,
       h(
-        ".legend",
+        highway.rtl ? ".legend.left" : ".legend",
         h("span.k-singer", song.sheet || song.starter ? "The tune" : "Singer's notes"),
         choir
           ? h("span.k-group", "Thick line: in tune")
@@ -477,6 +478,9 @@ function stage(page, song, go) {
     const key = `${index}:${started}`;
     if (key === shownLyric) return;
     shownLyric = key;
+    const way = (text) => (rightToLeft(text ?? "", highway.rtl) ? "rtl" : "ltr");
+    lineNow.dir = way(line?.text);
+    lineNext.dir = way(line && lines[index + 1]?.text);
     const kind = (i) => (i < started - 1 ? "span.sung" : i === started - 1 ? "span.now" : "span");
     lineNow.replaceChildren(...(line?.words ?? []).flatMap((w, i) => [h(kind(i), w.text), " "]));
     lineNext.textContent = (line && lines[index + 1]?.text) || "";
@@ -652,7 +656,7 @@ function stage(page, song, go) {
 
   async function edit() {
     if (player.playing) toggle();
-    const text = (value, extra) => h("input", { type: "text", value, maxLength: 200, ...extra });
+    const text = (value, extra) => h("input", { type: "text", value, maxLength: 200, dir: "auto", ...extra });
     const title = text(song.title);
     const artist = text(song.artist);
     const album = text(song.details?.album ?? "");

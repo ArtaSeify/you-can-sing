@@ -152,6 +152,7 @@ ol.lessons, .parts { list-style: none; margin: 0; padding: 0; }
 .highway { display: block; width: 100%; height: max(260px, 42vh); background: #0b1715; border-radius: 12px; }
 .highway.small { height: 230px; }
 .legend { position: absolute; right: 14px; top: 10px; display: flex; gap: 16px; font-size: 13px; color: var(--quiet); }
+.legend.left { left: 14px; right: auto; }
 .legend span::before { content: ""; display: inline-block; width: 18px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; background: var(--brass); }
 .legend .k-hit::before { background: var(--mint); height: 7px; }
 .legend .k-you::before { background: var(--coral); }
@@ -335,6 +336,7 @@ dialog p + .row { margin-top: 14px; }
 .phone .highway.small { height: 200px; }
 .phone .sheet { height: 32dvh; min-height: 180px; padding: 8px; }
 .phone .legend { gap: 10px; font-size: 11px; right: 8px; top: 6px; }
+.phone .legend.left { left: 8px; right: auto; }
 .phone .lyric { font-size: 23px; }
 .phone .lyric.next { font-size: 16px; }
 .phone .count { font-size: 96px; }
