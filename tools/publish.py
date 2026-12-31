@@ -11,7 +11,8 @@ accept versions signed with .tools/signing/update-key.pem: keep that file backed
 up and private, along with .tools/android/signing.keystore for the phone app.
 
 The code goes to GitHub as one commit per upload, without this repository's own
-history. It stops if it finds a word from .tools/signing/private-words.txt.
+history. Everything is searched for personal details before it's sent: songs,
+singers, devices, and names on this PC, and .tools/signing/private-words.txt.
 """
 
 import argparse
@@ -20,7 +21,9 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -131,6 +134,7 @@ def send():
     repo = new["page"].removeprefix("https://github.com/").removesuffix("/releases")
     gh = tool("gh", "C:/Program Files/GitHub CLI/gh.exe")
     files = [str(p) for p in sorted(OUT.iterdir())]
+    check_private({p.name: p.read_bytes() for p in OUT.iterdir()} | {"notes": text.encode()}, repo)
     tag = f"v{new['name']}"
     # As a draft first, so copies never see a version with files still missing.
     subprocess.run([gh, "release", "create", tag, *files, "--repo", repo, "--draft",
@@ -149,33 +153,65 @@ def send():
     print(f"Version {new['name']} is online: {new['page']}")
 
 
-def private_words(name, data, words, address):
-    """Personal words in a file or its name, looking inside zips and apks too."""
-    found = []
-    if zipfile.is_zipfile(io.BytesIO(data)):
+def squeeze(data):
+    """Only letters and digits, so "My Song", "my_song", and "MySong" are the same."""
+    return re.sub(rb"[^a-z0-9]", b"", data.lower())
+
+
+def personal_words():
+    """What this PC knows about its owner: songs, singers, devices, phones, names, and addresses.
+
+    private-words.txt adds words, one a line. A line starting with - is a word to allow, because it's an everyday one.
+    """
+    lines = (SECRETS / "private-words.txt").read_text("utf-8").split("\n")
+    allowed = {squeeze(line[1:].encode()) for line in lines if line.startswith("-")}
+    words = [line for line in lines if line and not line.startswith("-")]
+    words += [socket.gethostname(), os.environ.get("USERNAME", "")]
+    data = next(d for d in (HERE.parents[1] / "data", HERE / "data") if (d / "people.json").exists())
+    words += [p["name"] for p in json.loads((data / "people.json").read_text("utf-8"))["people"]]
+    device = json.loads((data / "device.json").read_text("utf-8"))
+    for name in ("delays", "output_offsets"):
+        for pair in device.get(name, {}):
+            words += [pair, *pair.split(" + "), *re.findall(r"\(([^()]+)\)", pair)]
+    words += [p["name"] for p in device.get("sound_profiles", [])]
+    for file in data.glob("phone*.json"):
+        words += re.findall(r'"(?:name|id)": *"([^"]+)"', file.read_text("utf-8"))
+    for file in (data / "songs").glob("*/meta.json"):
+        if not file.parent.name.startswith(("starter", "scale", "free")):
+            song = json.loads(file.read_text("utf-8"))
+            words += [file.parent.name, song.get("title"), song.get("artist"), (song.get("details") or {}).get("album")]
+    network = subprocess.run(["ipconfig", "/all"], capture_output=True, text=True, errors="replace").stdout
+    words += re.findall(r"(?:IPv4|Physical|Gateway)[^:]*: ([\w.-]+)", network)
+    return {w for w in (squeeze(str(word or "").encode()) for word in words) if len(w) >= 4} - allowed
+
+
+def personal(name, data, words, repo):
+    """Personal words in a file or its name, looking inside zips and apks too. Short ones only count as whole words."""
+    if data[:2] == b"PK":
         with zipfile.ZipFile(io.BytesIO(data)) as z:
-            for inner in z.namelist():
-                found += private_words(f"{name}/{inner}", z.read(inner), words, address)
-    text = (name.encode() + b"\n" + data).lower().replace(address.lower().encode(), b"")
-    for word in words:
-        if word.encode() in text or word.encode("utf-16-le") in text:
-            found.append(f"{name}: {word!r}")
-    return found
+            return [f for inner in z.namelist() for f in personal(f"{name}/{inner}", z.read(inner), words, repo)]
+    text = (name.encode() + b"\n" + data).lower().replace(repo.lower().encode(), b"")
+    whole, squeezed = set(re.findall(rb"[a-z0-9]+", text)), squeeze(text)
+    return [f"{name}: {w.decode()!r}" for w in words if (w in squeezed if len(w) >= 7 else w in whole)]
+
+
+def check_private(files, repo):
+    words = personal_words()
+    found = [f for name, data in files.items() for f in personal(name, data, words, repo)]
+    if found:
+        sys.exit("Personal details found, so this stops here:\n  " + "\n  ".join(found))
+    print(f"No personal details in {len(files)} files ({len(words)} searched for)")
 
 
 def prepare_code():
     """Copy the committed code into PUBLIC and commit it there under the GitHub name only."""
     if git("status", "--porcelain"):
         sys.exit("Commit your changes first, so the copy is made from what's saved.")
-    words = [w.lower() for w in (SECRETS / "private-words.txt").read_text("utf-8").split("\n") if w]
     release = json.loads(RELEASE.read_text("utf-8"))
     repo = release["address"].removeprefix("https://github.com/").removesuffix("/releases/latest/download")
     names = [n for n in git("ls-files").split("\n") if not n.startswith(NOT_PUBLIC)]
     files = {n: subprocess.run(["git", "show", f"HEAD:{n}"], cwd=HERE, capture_output=True, check=True).stdout for n in names}
-    found = [f for n, data in files.items() for f in private_words(n, data, words, repo)]
-    if found:
-        sys.exit("Personal details found, so nothing was prepared:\n  " + "\n  ".join(found))
-
+    check_private(files, repo)
     gh = tool("gh", "C:/Program Files/GitHub CLI/gh.exe")
     clock = {**os.environ, "TZ": "UTC"}  # commits would show this PC's time zone
     public = lambda *a: subprocess.run(["git", *a], cwd=PUBLIC, env=clock, check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()  # noqa: E731
@@ -213,7 +249,8 @@ def main():
         write_release(address=f"https://github.com/{given.repo}/releases/latest/download")
         print("Saved in singingapp/release.json. Commit it.")
     elif given.code and given.send:
-        subprocess.run(["git", "push", "origin", "HEAD:refs/heads/main"], cwd=PUBLIC, check=True)
+        # In one piece, because git can't resend a piece when GitHub asks it to sign in.
+        subprocess.run(["git", "-c", "http.postBuffer=100000000", "push", "origin", "HEAD:refs/heads/main"], cwd=PUBLIC, check=True)
     elif given.code:
         prepare_code()
     elif given.send:
