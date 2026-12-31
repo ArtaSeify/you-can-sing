@@ -173,12 +173,6 @@ and marks for what you sing. With both on, the microphone stays off. Both are re
 - `tests/`: run with `.venv\Scripts\python.exe -m pytest`. `serve_test_data.py` serves the app at
   http://127.0.0.1:8738 with throwaway data
 
-## Limits
-
-- Spotify isn't connected. It doesn't give apps the audio itself, so notes can't be found or keys changed.
-- YouTube isn't connected either. Its terms don't allow downloading the audio.
-- There is no installer; see "Sharing the app". The Android app needs this PC to prepare songs.
-
 ## License
 
 The code is under the [GNU General Public License v3](LICENSE): you may use, change, and share it, and versions you share

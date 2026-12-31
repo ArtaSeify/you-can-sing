@@ -203,7 +203,7 @@ def check_private(files, repo):
     print(f"No personal details in {len(files)} files ({len(words)} searched for)")
 
 
-def prepare_code():
+def prepare_code(message=""):
     """Copy the committed code into PUBLIC and commit it there under the GitHub name only."""
     if git("status", "--porcelain"):
         sys.exit("Commit your changes first, so the copy is made from what's saved.")
@@ -232,7 +232,7 @@ def prepare_code():
     public("add", "-A")
     if not public("status", "--porcelain"):
         sys.exit("GitHub already has this code.")
-    public("commit", "-m", f"Code of version {release['name']}")
+    public("commit", "-m", message or f"Code of version {release['name']}")
     print(public("show", "--stat", "--format=%an <%ae>%n%s", "HEAD"))
     print(f"Ready in {PUBLIC}. Nothing is online yet; send it with: tools/publish.py --code --send")
 
@@ -252,7 +252,7 @@ def main():
         # In one piece, because git can't resend a piece when GitHub asks it to sign in.
         subprocess.run(["git", "-c", "http.postBuffer=100000000", "push", "origin", "HEAD:refs/heads/main"], cwd=PUBLIC, check=True)
     elif given.code:
-        prepare_code()
+        prepare_code(given.notes)
     elif given.send:
         send()
     elif given.name:
