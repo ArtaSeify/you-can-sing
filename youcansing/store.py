@@ -90,7 +90,7 @@ def change_people(change):
 
 
 def person_dir(person_id: str) -> Path:
-    if not ID_PATTERN.match(person_id):
+    if not ID_PATTERN.fullmatch(person_id):
         raise ValueError("bad person id")
     return DATA / "people" / person_id
 
@@ -142,7 +142,7 @@ def lyrics_lookup() -> bool:
 
 
 def song_dir(song_id: str) -> Path:
-    if not ID_PATTERN.match(song_id):
+    if not ID_PATTERN.fullmatch(song_id):
         raise ValueError("bad song id")
     return SONGS / song_id
 

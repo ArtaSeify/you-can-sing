@@ -13,6 +13,8 @@ import soundfile as sf
 RATE = 44100
 MAX_SECONDS = 15 * 60
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+# Only real recordings. Playlists and scripts could make ffmpeg open other files on this computer.
+FORMATS = "aac,ac3,aiff,amr,asf,avi,caf,eac3,flac,flv,matroska,mov,mp3,mpeg,mpegts,ogg,w64,wav"
 
 PIECE = 15 * RATE  # songs are re-pitched in pieces of about this length, in parallel
 PAD = RATE  # extra audio around each piece so its edges are clean
@@ -28,10 +30,10 @@ def decode(path: Path) -> np.ndarray:
 
     command = [
         imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-nostdin",
-        "-protocol_whitelist", "file,pipe", "-i", str(path), "-vn",
+        "-protocol_whitelist", "file,pipe", "-format_whitelist", FORMATS, "-i", str(path), "-vn",
         "-t", str(MAX_SECONDS), "-f", "f32le", "-ac", "2", "-ar", str(RATE), "pipe:1",
     ]  # fmt: skip
-    result = subprocess.run(command, capture_output=True, creationflags=NO_WINDOW)
+    result = subprocess.run(command, capture_output=True, creationflags=NO_WINDOW, timeout=1200)
     samples = np.frombuffer(result.stdout, dtype=np.float32)
     if len(samples) < RATE * 2:
         raise ValueError("This file has no readable audio, or it's shorter than a second.")

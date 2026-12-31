@@ -116,8 +116,9 @@ and finished songs are kept on the phone and work anywhere. Scores and range on 
 
 - `phone/`: the app, a web view around `web/` with a small Java part for files and the network. `web/js/phone.js` stands in
   for the server there, and `web/js/fit.js` repeats `fit.py` (change both together).
-- `youcansing/phone.py`: what a phone may ask this PC for, on port 8747. It only runs while turned on, answers only
-  private addresses, and needs a key the phone gets with a one-time code. Traffic isn't encrypted, so use it at home.
+- `youcansing/phone.py`: what a phone may ask this PC for. It only runs while turned on, answers only private addresses,
+  and needs a key the phone gets with a one-time code. Port 8747 hands out the app; songs and scores go through 8748,
+  encrypted with the PC's own certificate (`certificate.py`), which the phone checks every time.
 - `phone/build.py` builds `phone/YouCanSing.apk`, the file phones download. Run it after changing `web/` or `phone/`.
 - A new key or speed for a song has to come from the PC once.
 

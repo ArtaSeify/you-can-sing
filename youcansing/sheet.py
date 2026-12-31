@@ -6,6 +6,7 @@ plus chord symbols. One part becomes the melody and the rest the backing.
 """
 
 import io
+import math
 import re
 import threading
 import zipfile
@@ -15,7 +16,7 @@ from xml.etree import ElementTree
 
 import numpy as np
 
-from . import audio, store
+from . import audio, limits, store
 from .notes import note_range, split_phrases
 from .starter import STEPS, _place, pluck, sing
 
@@ -23,7 +24,10 @@ XML_TYPES = {".musicxml", ".xml", ".mxl"}
 MIDI_TYPES = {".mid", ".midi", ".kar"}
 TYPES = XML_TYPES | MIDI_TYPES
 
-MAX_XML = 40 * 1024 * 1024
+MAX_XML = limits.MAX_SHEET
+MAX_NOTES = 100_000
+MAX_VOICES = 100
+MAX_BEATS = 50_000
 MAX_MEASURES = 3000  # after repeats, so a broken file can't loop forever
 MAX_SECONDS = 15 * 60
 DEFAULT_BPM = 100.0
@@ -70,14 +74,17 @@ def read_xml(path: Path):
     # Our own ids tie the notes we play to the notes drawn on the page.
     for i, note in enumerate(root.iter("note")):
         note.set("id", f"n{i}")
+        if i >= MAX_NOTES:
+            raise SheetError("This sheet music file is too big.")
     return root
 
 
 def _number(element, tag, default=0.0):
     try:
-        return float(element.findtext(tag, default))
+        value = float(element.findtext(tag, default))
     except ValueError:
         return default
+    return value if math.isfinite(value) else default
 
 
 def _pitch(note):
@@ -87,7 +94,8 @@ def _pitch(note):
     step = STEPS.get(pitch.findtext("step", ""))
     if step is None:
         return None
-    return 12 * (int(_number(pitch, "octave", 4)) + 1) + step + round(_number(pitch, "alter"))
+    midi = 12 * (int(_number(pitch, "octave", 4)) + 1) + step + round(_number(pitch, "alter"))
+    return midi if 0 <= midi <= 127 else None
 
 
 def _syllables(note):
@@ -294,6 +302,12 @@ def unfold(measures):
     return order
 
 
+def _check_length(seconds, beats):
+    """A few bytes can claim to be days of music."""
+    if not (seconds <= 2 * MAX_SECONDS and beats <= MAX_BEATS):
+        raise SheetError("This sheet music is too long.")
+
+
 def load_xml(path: Path, bpm=None):
     root = read_xml(path)
     names = {
@@ -334,6 +348,7 @@ def load_xml(path: Path, bpm=None):
         clock = when(shared[i]["length"])
         if clock > MAX_SECONDS:
             break
+    _check_length(clock, clock * tempo / 60)
 
     parts = []
     for xml, measures in zip(xml_parts, raw):
@@ -373,6 +388,8 @@ def _split_voices(name, measures, plays):
     for m in measures:
         for n in m["notes"]:
             voices.setdefault((n["staff"], n["voice"]), None)
+    if len(voices) > MAX_VOICES:
+        raise SheetError("This sheet music has too many voices.")
     for index, key in enumerate(sorted(voices), 1):
         notes = []
         for i, turn, when in plays:
@@ -476,6 +493,7 @@ def load_midi(path: Path, bpm=None):
     if len(words) >= 8:
         _attach_words(found, [(when(t), text) for t, text, _ in words])
     count = int(end / midi.ticks_per_beat) + 1
+    _check_length(when(end), count)
     return {
         "parts": found,
         "chords": [],

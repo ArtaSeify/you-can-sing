@@ -3,32 +3,49 @@ import hmac
 import http.client
 import json
 import os
+import re
 import socket
+import ssl
 import tempfile
 
 os.environ.setdefault("YOUCANSING_DATA", tempfile.mkdtemp(prefix="youcansing-test-"))
-with socket.socket() as probe:
-    probe.bind(("127.0.0.1", 0))
-    os.environ["YOUCANSING_PHONE_PORT"] = str(probe.getsockname()[1])
+for _ in range(50):  # two free ports in a row
+    with socket.socket() as probe, socket.socket() as after:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+        try:
+            after.bind(("127.0.0.1", port + 1))
+        except (OSError, OverflowError):
+            continue
+        os.environ["YOUCANSING_PHONE_PORT"] = str(port)
+        break
 os.environ["YOUCANSING_PHONE_HOST"] = "127.0.0.1"  # tests never listen on the network
 
 import pytest
 from fastapi.testclient import TestClient
 
-from youcansing import phone, qr
+from youcansing import certificate, phone, qr
 from youcansing.server import app
 
 
 @pytest.fixture(scope="module")
 def client():
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         yield c
         c.put("/api/phone", json={"on": False})
 
 
-def ask(method, path, body=None, key=None):
-    connection = http.client.HTTPConnection("127.0.0.1", phone.PORT, timeout=60)
-    headers = {"Authorization": f"Bearer {key}"} if key else {}
+def ask(method, path, body=None, key=None, safe=True, **headers):
+    """One request, the way the phone sends it: only to a PC showing the right certificate."""
+    if safe:
+        context = ssl.create_default_context(cafile=str(certificate.path()))
+        context.check_hostname = False
+        connection = http.client.HTTPSConnection("127.0.0.1", phone.SAFE_PORT, timeout=60, context=context)
+    else:
+        connection = http.client.HTTPConnection("127.0.0.1", phone.PORT, timeout=60)
+    headers = {k.replace("_", "-"): v for k, v in headers.items()}
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
     if body is not None:
         body = json.dumps(body)
         headers["Content-Type"] = "application/json"
@@ -42,11 +59,22 @@ def ask(method, path, body=None, key=None):
         return response.status, data
 
 
+def pair(code, name="Test phone", seen=None):
+    """What the phone does with a code. seen: the certificate it was shown."""
+    nonce = os.urandom(16).hex()
+    secret = hashlib.pbkdf2_hmac("sha256", code.encode(), nonce.encode(), phone.ROUNDS)
+    proof = hmac.new(secret, f"phone {seen or certificate.fingerprint()}".encode(), "sha256").hexdigest()
+    status, reply = ask("POST", "/pair", {"nonce": nonce, "proof": proof, "name": name})
+    if status == 200:
+        assert reply["proof"] == hmac.new(secret, f"pc {certificate.fingerprint()}".encode(), "sha256").hexdigest()
+    return status, reply
+
+
 @pytest.fixture(scope="module")
 def paired(client):
     shown = client.put("/api/phone", json={"on": True}).json()
     assert shown["on"] and not shown["problem"]
-    status, reply = ask("POST", "/pair", {"code": shown["code"].lower(), "name": "Test phone"})
+    status, reply = pair(shown["code"])
     assert status == 200
     return {**reply, "code": shown["code"]}
 
@@ -54,14 +82,14 @@ def paired(client):
 def test_off_until_turned_on(client):
     assert client.get("/api/phone").json()["on"] is False
     with pytest.raises(OSError):
-        ask("GET", "/")
+        ask("GET", "/", safe=False)
 
 
 def test_a_code_works_once_and_guessing_changes_it(client, paired):
-    assert ask("POST", "/pair", {"code": paired["code"], "name": "Another"})[0] == 403
+    assert pair(paired["code"], "Another")[0] == 403
     before = client.get("/api/phone").json()["code"]
     for _ in range(phone.TRIES):
-        assert ask("POST", "/pair", {"code": "WRONG", "name": "x"})[0] == 403
+        assert pair("WRONG")[0] == 403
     assert client.get("/api/phone").json()["code"] != before
 
 
@@ -84,12 +112,57 @@ def test_strangers_are_turned_away(paired):
     assert ask("GET", "/api/songs", key="made-up")[0] == 401
 
 
-def test_the_pc_proves_itself_before_the_phone_sends_its_key(paired):
+def test_someone_in_between_with_another_certificate_cannot_pair(client, paired):
+    code = client.get("/api/phone").json()["code"]
+    assert pair(code, seen="ab" * 32)[0] == 403
+    assert pair(code)[0] == 200
+
+
+def test_nothing_private_goes_unencrypted(client, paired):
+    status, reply = ask("GET", "/api/songs", key=paired["key"], safe=False)
+    assert status == 403 and "Update" in reply["detail"]
+    # An older app sends the code where others can read it, so that code is used up.
+    code = client.get("/api/phone").json()["code"]
+    assert ask("POST", "/pair", {"code": code, "name": "Old app"}, safe=False)[0] == 403
+    assert client.get("/api/phone").json()["code"] != code
+
+
+def test_a_phone_from_before_encryption_moves_over_with_a_new_key(client, paired):
+    old = {"id": "0ld0ld", "name": "Old phone", "key": phone.digest("old-key"), "added": 1}
+    phone.change(lambda now: {**now, "phones": [*now["phones"], old]})
+    assert ask("GET", "/api/songs", key="old-key")[0] == 403
     nonce = "n" * 32
-    status, reply = ask("GET", f"/hello?phone={paired['id']}&nonce={nonce}")
-    shared = hashlib.sha256(paired["key"].encode()).hexdigest().encode()
-    assert status == 200 and reply["proof"] == hmac.new(shared, nonce.encode(), "sha256").hexdigest()
-    assert ask("GET", f"/hello?phone=nobody&nonce={nonce}")[0] == 404
+    status, reply = ask("GET", f"/hello?phone=0ld0ld&nonce={nonce}", safe=False)
+    words = f"hello {nonce} {certificate.fingerprint()}"
+    assert status == 200 and reply["certificate"] == certificate.fingerprint()
+    assert reply["proof"] == hmac.new(phone.digest("old-key").encode(), words.encode(), "sha256").hexdigest()
+    status, reply = ask("POST", "/renew", {}, key="old-key")
+    assert status == 200 and ask("GET", "/api/songs", key=reply["key"])[0] == 200
+    assert ask("GET", "/api/songs", key="old-key")[0] == 401
+    assert ask("POST", "/renew", {}, key="old-key")[0] == 401
+    assert ask("GET", f"/hello?phone=0ld0ld&nonce={nonce}", safe=False)[0] == 404
+    assert ask("GET", f"/hello?phone=nobody&nonce={nonce}", safe=False)[0] == 404
+
+
+def test_websites_cannot_reach_the_link(paired):
+    for safe in (True, False):
+        assert ask("GET", "/hosts", safe=safe)[0] == 200
+        assert ask("GET", "/hosts", safe=safe, Origin="http://evil.example")[0] == 403
+        assert ask("GET", "/hosts", safe=safe, Host="evil.example")[0] == 403
+
+
+def test_a_stranger_cannot_fill_the_memory(paired):
+    for safe in (True, False):
+        assert ask("POST", "/pair", {"code": "A" * 2_000_000, "nonce": "", "proof": "", "name": ""}, safe=safe)[0] == 413
+
+
+def test_the_certificate_is_sound_and_every_computer_has_its_own():
+    first, second = certificate.make(), certificate.make()
+    assert first != second
+    for text in (first, second):
+        der = ssl.PEM_cert_to_DER_cert(re.search(r"-----BEGIN CERTIFICATE.*", text, re.S).group())
+        context = ssl.create_default_context(cadata=der)
+        assert context.cert_store_stats()["x509"] == 1
 
 
 def test_the_key_itself_is_not_saved(paired):
@@ -98,14 +171,16 @@ def test_the_key_itself_is_not_saved(paired):
 
 def test_a_removed_phone_is_locked_out_and_switching_off_closes_the_door(client):
     code = client.get("/api/phone").json()["code"]
-    _, reply = ask("POST", "/pair", {"code": code, "name": "Old phone"})
+    _, reply = pair(code, "Lost phone")
     client.delete(f"/api/phone/{reply['id']}")
     assert ask("GET", "/api/songs", key=reply["key"])[0] == 401
     client.put("/api/phone", json={"on": False})
     with pytest.raises(OSError):
-        ask("GET", "/")
+        ask("GET", "/", safe=False)
+    with pytest.raises(OSError):
+        ask("GET", "/hosts")
     assert client.put("/api/phone", json={"on": True}).json()["problem"] is None
-    assert ask("GET", "/")[0] == 200
+    assert ask("GET", "/", safe=False)[0] == 200 and ask("GET", "/hosts")[0] == 200
 
 
 def test_only_nearby_addresses_count():

@@ -68,6 +68,9 @@ def _find(tags, names):
     return ""
 
 
+MAX_COVER = 20 * 1024 * 1024
+
+
 def _picture(info):
     """Cover image bytes, if they really are a JPEG or PNG."""
     tags = info.tags or {}
@@ -83,6 +86,7 @@ def _picture(info):
             from mutagen.flac import Picture
 
             found += [Picture(base64.b64decode(v)).data for v in tags[key]]
+    found = [d for d in found if len(d) <= MAX_COVER]
     return next((d for d in found if d[:3] == b"\xff\xd8\xff" or d[:8] == b"\x89PNG\r\n\x1a\n"), None)
 
 

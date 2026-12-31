@@ -30,7 +30,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -108,12 +108,15 @@ public final class MainActivity extends Activity {
             started = intent.getData().toString();
         } else if (Intent.ACTION_SEND.equals(action)) {
             Uri one = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-            if (one != null) shared.add(one);
+            if (isShared(one)) shared.add(one);
         } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
             List<Uri> many = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
-            if (many != null) shared.addAll(many);
+            if (many != null) for (Uri each : many) if (isShared(each)) shared.add(each);
         }
     }
+
+    /** Another app may only hand over files of its own, not point at the ones this app keeps private. */
+    private static boolean isShared(Uri file) { return file != null && "content".equals(file.getScheme()); }
 
     @Override
     protected void onDestroy() {
@@ -146,7 +149,11 @@ public final class MainActivity extends Activity {
 
     private static WebResourceResponse respond(int status, String reason, String type, InputStream body) {
         boolean text = type.startsWith("text/") || type.endsWith("json");
-        Map<String, String> headers = Collections.singletonMap("Cache-Control", "no-store");
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store");
+        headers.put("X-Content-Type-Options", "nosniff");
+        headers.put("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+            + "object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'");
         return new WebResourceResponse(type, text ? "utf-8" : null, status, reason, headers, body);
     }
 
@@ -207,7 +214,7 @@ public final class MainActivity extends Activity {
     private final class Chrome extends WebChromeClient {
         @Override
         public void onPermissionRequest(PermissionRequest request) {
-            boolean ours = request.getOrigin().toString().startsWith(HOME)
+            boolean ours = request.getOrigin().toString().replaceAll("/$", "").equals(HOME)
                 && request.getResources().length == 1
                 && request.getResources()[0].equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE);
             if (!ours) {

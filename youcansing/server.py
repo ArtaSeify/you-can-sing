@@ -6,7 +6,7 @@ import traceback
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import audio, details, fill, follow, jobs, library, phone, sheet, starter, store, updates
+from . import audio, details, fill, follow, jobs, library, limits, phone, sheet, starter, store, updates
 from .fit import MAX_SHIFT, best_fit
 from .process import NOTES_VERSION, VERSION, WORDS_VERSION
 
@@ -23,7 +23,7 @@ EXTENSIONS = {
     ".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wma", ".aiff", ".aif",
     ".mp4", ".webm", ".mkv", ".mov",
 }  # fmt: skip
-MAX_BYTES = 500 * 1024 * 1024
+MAX_BYTES = limits.MAX_SONG
 
 
 @asynccontextmanager
@@ -40,19 +40,36 @@ async def lifespan(_):
     jobs.stop()
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(limits.Limit)
+
+# Even if something harmful got into a page, it couldn't run, load anything from outside, or be framed.
+SAFE = {
+    "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+    "object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
 
 
 @app.middleware("http")
 async def only_our_own_page(request: Request, call_next):
     """Other websites open on this computer must not be able to use the app."""
     host = request.headers.get("host", "")
-    if urlsplit(f"//{host}").hostname not in ("127.0.0.1", "localhost", "testserver"):
+    if urlsplit(f"//{host}").hostname not in ("127.0.0.1", "localhost"):
         return JSONResponse({"detail": "Not allowed"}, 403)
     origin = request.headers.get("origin")
     if origin and origin != f"http://{host}":
         return JSONResponse({"detail": "Not allowed"}, 403)
+    # Pictures, sounds, and links on other pages come without an origin, but browsers say where they're from.
+    if request.headers.get("sec-fetch-site", "none") not in ("none", "same-origin"):
+        return JSONResponse({"detail": "Not allowed"}, 403)
     response = await call_next(request)
+    for name, value in SAFE.items():
+        response.headers.setdefault(name, value)
     response.headers["Cache-Control"] = "no-cache"
     return response
 
@@ -232,15 +249,20 @@ class GroupSinger(BaseModel):
     mic: str = Field("", max_length=200)
 
 
+Name = Annotated[str, Field(max_length=300)]
+LongName = Annotated[str, Field(max_length=3000)]  # several devices' names together
+Offset = Annotated[int, Field(ge=-5000, le=5000)]
+
+
 class Settings(BaseModel):
-    mic_id: Optional[str] = None
+    mic_id: Optional[str] = Field(None, max_length=200)
     output_id: Optional[str] = Field(None, max_length=200)
     latency_ms: Optional[int] = Field(None, ge=0, le=600)
-    delays: Optional[dict[str, Delay]] = Field(None, max_length=50)
+    delays: Optional[dict[LongName, Delay]] = Field(None, max_length=50)
     sound_profiles: Optional[list[SoundProfile]] = Field(None, max_length=30)
     sound_profile: Optional[str] = Field(None, max_length=40)
-    extra_outputs: Optional[list[str]] = Field(None, max_length=8)
-    output_offsets: Optional[dict[str, int]] = Field(None, max_length=50)
+    extra_outputs: Optional[list[Name]] = Field(None, max_length=8)
+    output_offsets: Optional[dict[LongName, Offset]] = Field(None, max_length=50)
     find_lyrics: Optional[bool] = None
     check_updates: Optional[bool] = None
     group: Optional[list[GroupSinger]] = Field(None, max_length=4)
@@ -259,17 +281,17 @@ def save_settings(settings: Settings):
 
 @app.post("/api/lessons/{lesson_id}")
 def finish_lesson(lesson_id: str):
-    if not store.ID_PATTERN.match(lesson_id):
+    if not store.ID_PATTERN.fullmatch(lesson_id):
         raise HTTPException(404, "No such lesson")
     return store.update("lessons", lambda old: {**old, lesson_id: time.time()})
 
 
 class Result(BaseModel):
-    song_id: str
+    song_id: str = Field(max_length=64)
     score: int = Field(ge=0, le=100)
-    shift: int
-    speed: float
-    difficulty: str
+    shift: int = Field(ge=-24, le=24)
+    speed: float = Field(ge=0.1, le=4)
+    difficulty: str = Field(max_length=20)
     person: Optional[str] = None  # whoever is singing now, unless they sang together
 
 
@@ -396,7 +418,7 @@ class SongEdit(BaseModel):
     album: Optional[str] = Field(None, max_length=200)
     year: Optional[str] = Field(None, max_length=20)
     genre: Optional[str] = Field(None, max_length=100)
-    lyrics: Optional[list[str]] = None
+    lyrics: Optional[list[LongName]] = Field(None, max_length=5000)
     part: Optional[int] = Field(None, ge=0)
     bpm: Optional[int] = Field(None, ge=30, le=300)
 
@@ -629,7 +651,9 @@ def sheet_page(song_id: str, shift: int = 0, small: bool = False):
             raise HTTPException(400, str(error)) from None
         drawn.parent.mkdir(parents=True, exist_ok=True)
         drawn.write_text(picture, "utf-8")
-    return FileResponse(drawn, media_type="image/svg+xml")
+    # Drawn from somebody's file, so opened by itself it may do nothing at all.
+    return FileResponse(drawn, media_type="image/svg+xml", headers={
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"})
 
 
 @app.get("/api/library")

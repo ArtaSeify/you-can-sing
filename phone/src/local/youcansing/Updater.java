@@ -33,7 +33,8 @@ import org.json.JSONObject;
 final class Updater {
     interface Failed { void because(String why); }
 
-    private static final String DONE = "local.singingapp.INSTALLED";
+    // Different every time, so no other app on the phone can pretend to be Android answering.
+    private static final String DONE = "local.singingapp.INSTALLED." + java.util.UUID.randomUUID();
     private static final long MOST_BYTES = 200L * 1024 * 1024;
 
     private final Activity app;

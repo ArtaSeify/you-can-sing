@@ -42,7 +42,7 @@ export function phonePanel() {
       body.append(
         h("h3", "Connected phones"),
         ...now.phones.map((phone) =>
-          h(".row", h("span.grow", phone.name), h("span.quiet", `Added ${new Date(phone.added * 1000).toLocaleDateString()}`),
+          h(".row", h("span.grow", phone.name), h("span.quiet", phone.safe ? `Added ${new Date(phone.added * 1000).toLocaleDateString()}` : "Waiting for the app on it to be updated"),
             button("Remove", () => remove(phone), "small")),
         ),
       );

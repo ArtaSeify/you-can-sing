@@ -142,6 +142,11 @@ def split_lines(words, longest=9, gap=0.7):
     ]
 
 
+# The exact versions tested, so a change on the download site can't reach this computer.
+WHISPER_LARGE = "edaa852ec7e145841d8ffdb056a99866b5f0a478"
+WHISPER_TURBO = "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
+
+
 def lyrics_model():
     """The best speech model this computer can run at a sensible speed."""
     import ctranslate2
@@ -154,11 +159,12 @@ def lyrics_model():
         if hasattr(os, "add_dll_directory"):  # CUDA libraries that come with torch
             os.add_dll_directory(os.path.join(os.path.dirname(torch.__file__), "lib"))
         try:
-            return WhisperModel("large-v3", device="cuda", compute_type="float16", download_root=where)
+            return WhisperModel("large-v3", device="cuda", compute_type="float16", download_root=where, revision=WHISPER_LARGE)
         except (RuntimeError, ValueError) as error:
             print("Graphics card failed, using the processor instead:", error)
     return WhisperModel(
-        "large-v3-turbo", device="cpu", compute_type="int8", cpu_threads=8, download_root=where
+        "large-v3-turbo", device="cpu", compute_type="int8", cpu_threads=8, download_root=where,
+        revision=WHISPER_TURBO,
     )
 
 
