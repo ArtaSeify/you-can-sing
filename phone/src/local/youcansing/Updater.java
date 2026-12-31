@@ -1,4 +1,4 @@
-package local.singingapp;
+package local.youcansing;
 
 import android.app.Activity;
 import android.app.PendingIntent;
@@ -29,7 +29,7 @@ import java.security.Signature;
 import java.security.spec.RSAPublicKeySpec;
 import org.json.JSONObject;
 
-/** Finds new versions at the address in release.json, like singingapp/updates.py on the PC, and hands them to Android. */
+/** Finds new versions at the address in release.json, like youcansing/updates.py on the PC, and hands them to Android. */
 final class Updater {
     interface Failed { void because(String why); }
 

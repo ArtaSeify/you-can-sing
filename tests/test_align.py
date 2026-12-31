@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from singingapp import align, details
+from youcansing import align, details
 
 
 def sing(script, length):

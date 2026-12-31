@@ -1,4 +1,4 @@
-// The phone's copy of singingapp/fit.py: is a song comfortable, and would another key be better?
+// The phone's copy of youcansing/fit.py: is a song comfortable, and would another key be better?
 // Change both together. Singing together (place and groupKey) is worked out only here.
 
 const MAX_SHIFT = 6;

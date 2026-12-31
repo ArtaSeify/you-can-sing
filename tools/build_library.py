@@ -23,8 +23,8 @@ from pathlib import Path
 root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(root))
 
-from singingapp import sheet  # noqa: E402
-from singingapp.notes import note_range  # noqa: E402
+from youcansing import sheet  # noqa: E402
+from youcansing.notes import note_range  # noqa: E402
 
 LAST_YEAR = 1930
 LIEDER = "OpenScore/Lieder"

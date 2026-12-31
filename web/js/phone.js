@@ -1,7 +1,7 @@
 // The Android app's stand-in for the local server. Singers, scores, and finished
 // songs live on the phone. Preparing and changing songs is passed on to the PC.
 //
-// window.Phone is the Android side (Bridge in phone/src/local/singingapp/MainActivity.java).
+// window.Phone is the Android side (Bridge in phone/src/local/youcansing/MainActivity.java).
 
 import { bestFit } from "./fit.js";
 

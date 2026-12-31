@@ -1,6 +1,6 @@
 """Turn an uploaded song into something you can sing along to.
 
-Runs as its own process (python -m singingapp.process <song id>) so graphics
+Runs as its own process (python -m youcansing.process <song id>) so graphics
 memory is freed afterwards and a crash can't take the app down.
 """
 

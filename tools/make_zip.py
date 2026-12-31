@@ -25,7 +25,7 @@ cd /d "%~dp0"
 set PYTHONHOME=
 set PYTHONPATH=
 set PYTHONNOUSERSITE=1
-start "" "python\\pythonw.exe" -m singingapp
+start "" "python\\pythonw.exe" -m youcansing
 """
 
 START = """YOU CAN SING!
@@ -62,7 +62,7 @@ def main():
 
     # Only files that belong to the project, never data or models.
     names = subprocess.run(
-        ["git", "ls-files", "README.md", "library", "phone", "singingapp", "web"],
+        ["git", "ls-files", "README.md", "library", "phone", "youcansing", "web"],
         cwd=HERE, capture_output=True, text=True, check=True,
     ).stdout.split("\n")  # fmt: skip
     for name in filter(None, names):
@@ -79,7 +79,7 @@ def main():
     shutil.copytree(PACKAGES, python / "Lib" / "site-packages", ignore=SKIP)
     shutil.rmtree(python / "Lib" / "site-packages" / "torch" / "include", ignore_errors=True)
     # Updates only replace the app's own code. This says which Python packages the copy has.
-    base_number = json.loads((HERE / "singingapp" / "release.json").read_text("utf-8"))["base"]
+    base_number = json.loads((HERE / "youcansing" / "release.json").read_text("utf-8"))["base"]
     (python / "base.txt").write_text(str(base_number))
     # Not every PC has Microsoft's C++ runtime.
     for name in ("msvcp140", "msvcp140_1", "msvcp140_2", "msvcp140_atomic_wait", "concrt140", "vcomp140"):

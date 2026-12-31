@@ -4,14 +4,14 @@ import os
 import shutil
 import tempfile
 
-os.environ.setdefault("SINGINGAPP_DATA", tempfile.mkdtemp(prefix="singingapp-test-"))
+os.environ.setdefault("YOUCANSING_DATA", tempfile.mkdtemp(prefix="youcansing-test-"))
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from singingapp import follow, library, lyrics, notes, sheet, store
-from singingapp.server import app
+from youcansing import follow, library, lyrics, notes, sheet, store
+from youcansing.server import app
 
 
 @pytest.fixture(scope="module")
@@ -143,7 +143,7 @@ def test_delays_are_kept_per_headphones(client):
 
 def test_old_songs_can_be_updated_and_keep_corrected_lyrics(client, recorded, monkeypatch):
     added = []
-    monkeypatch.setattr("singingapp.jobs.add", lambda *job: added.append(job))
+    monkeypatch.setattr("youcansing.jobs.add", lambda *job: added.append(job))
     folder = store.song_dir("recorded")
     old = {k: v for k, v in store.read_json(folder / "analysis.json").items() if k != "version"}
     store.write_json(folder / "analysis.json", old)
@@ -158,7 +158,7 @@ def test_old_songs_can_be_updated_and_keep_corrected_lyrics(client, recorded, mo
 
 def test_songs_with_good_notes_only_get_their_words_redone(client, recorded, monkeypatch):
     added = []
-    monkeypatch.setattr("singingapp.jobs.add", lambda *job: added.append(job))
+    monkeypatch.setattr("youcansing.jobs.add", lambda *job: added.append(job))
     folder = store.song_dir("recorded")
     store.write_json(folder / "analysis.json", {**store.read_json(folder / "analysis.json"), "version": 2})
     store.update_meta("recorded", lyrics_edited=True)

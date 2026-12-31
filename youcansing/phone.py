@@ -22,9 +22,9 @@ from pydantic import BaseModel, Field
 
 from . import qr, store
 
-PORT = int(os.environ.get("SINGINGAPP_PHONE_PORT", 8747))
+PORT = int(os.environ.get("YOUCANSING_PHONE_PORT", 8747))
 # Tests listen on this computer only.
-HOST = os.environ.get("SINGINGAPP_PHONE_HOST", "0.0.0.0")
+HOST = os.environ.get("YOUCANSING_PHONE_HOST", "0.0.0.0")
 APK = store.ROOT / "phone" / "YouCanSing.apk"
 FILE = store.DATA / "phone.json"
 LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # none that look alike

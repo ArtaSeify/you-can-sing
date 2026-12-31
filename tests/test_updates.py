@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from singingapp import swap, updates
+from youcansing import swap, updates
 
 
 
@@ -42,14 +42,14 @@ def zipped(**files):
 def copy(key, tmp_path, monkeypatch):
     """A copy of the app in a folder, and an update address that answers from memory."""
     public, sign = key
-    (tmp_path / "singingapp").mkdir()
-    (tmp_path / "singingapp" / "swap.py").write_text("")
+    (tmp_path / "youcansing").mkdir()
+    (tmp_path / "youcansing" / "swap.py").write_text("")
     now = {"number": 3, "name": "1.2", "base": 1, "address": "http://updates", "key": public}
-    (tmp_path / "singingapp" / "release.json").write_text(json.dumps(now))
+    (tmp_path / "youcansing" / "release.json").write_text(json.dumps(now))
     monkeypatch.setattr(updates.store, "ROOT", tmp_path)
     for name, path in (("WORK", ".update"), ("STARTED", ".update/started.txt"), ("RESULT", ".update/result.json")):
         monkeypatch.setattr(updates, name, tmp_path / path)
-    monkeypatch.delenv("SINGINGAPP_UPDATES", raising=False)
+    monkeypatch.delenv("YOUCANSING_UPDATES", raising=False)
     online = {}
 
     def offer(data=None, sha=None, forge=False, **changes):
@@ -124,20 +124,20 @@ def test_swapping_puts_everything_back_if_a_file_is_in_use(tmp_path, monkeypatch
     for name, path in (("ROOT", ""), ("WORK", ".update"), ("OLD", ".update/old"), ("NEW", ".update/new")):
         monkeypatch.setattr(swap, name, tmp_path / path)
     monkeypatch.setattr(swap.time, "sleep", lambda _: None)
-    for part in ("singingapp", "web"):
+    for part in ("youcansing", "web"):
         for where, text in ((tmp_path, "old"), (tmp_path / ".update" / "new", "new")):
             (where / part).mkdir(parents=True)
             (where / part / "x.txt").write_text(text)
-    read = lambda: [(tmp_path / p / "x.txt").read_text() for p in ("singingapp", "web")]  # noqa: E731
+    read = lambda: [(tmp_path / p / "x.txt").read_text() for p in ("youcansing", "web")]  # noqa: E731
     if sys.platform == "win32":
         with open(tmp_path / "web" / "x.txt"):
             with pytest.raises(OSError):
-                swap.swap(["singingapp", "web"])
+                swap.swap(["youcansing", "web"])
         assert read() == ["old", "old"]
         # Start again from a clean state.
         swap.shutil.rmtree(swap.OLD)
-        swap.move(tmp_path / ".update" / "bad" / "singingapp", swap.NEW / "singingapp")
-    swap.swap(["singingapp", "web"])
+        swap.move(tmp_path / ".update" / "bad" / "youcansing", swap.NEW / "youcansing")
+    swap.swap(["youcansing", "web"])
     assert read() == ["new", "new"]
-    swap.put_back(["singingapp", "web"])
+    swap.put_back(["youcansing", "web"])
     assert read() == ["old", "old"]

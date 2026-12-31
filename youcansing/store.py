@@ -10,9 +10,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
-DATA = Path(os.environ.get("SINGINGAPP_DATA", ROOT / "data"))
+DATA = Path(os.environ.get("YOUCANSING_DATA", ROOT / "data"))
 SONGS = DATA / "songs"
-MODELS = Path(os.environ.get("SINGINGAPP_MODELS", ROOT / "models"))
+MODELS = Path(os.environ.get("YOUCANSING_MODELS", ROOT / "models"))
 
 ID_PATTERN = re.compile(r"^[a-z0-9-]{1,64}$")
 

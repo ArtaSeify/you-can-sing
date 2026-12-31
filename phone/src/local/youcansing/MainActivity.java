@@ -1,4 +1,4 @@
-package local.singingapp;
+package local.youcansing;
 
 import android.Manifest;
 import android.app.Activity;

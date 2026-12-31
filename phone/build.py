@@ -51,9 +51,9 @@ shutil.rmtree(OUT, ignore_errors=True)
 (OUT / "classes").mkdir(parents=True)
 (OUT / "dex").mkdir()
 shutil.copytree(ROOT / "web", OUT / "assets" / "web")
-release = json.loads((ROOT / "singingapp" / "release.json").read_text("utf-8"))
-if DEBUG and os.environ.get("SINGINGAPP_UPDATES"):  # to try updating against a test address
-    release.update(json.loads(os.environ.get("SINGINGAPP_RELEASE", "{}")), address=os.environ["SINGINGAPP_UPDATES"])
+release = json.loads((ROOT / "youcansing" / "release.json").read_text("utf-8"))
+if DEBUG and os.environ.get("YOUCANSING_UPDATES"):  # to try updating against a test address
+    release.update(json.loads(os.environ.get("YOUCANSING_RELEASE", "{}")), address=os.environ["YOUCANSING_UPDATES"])
 (OUT / "assets" / "release.json").write_text(json.dumps(release), "utf-8")
 page = OUT / "assets" / "web" / "index.html"
 page.write_text(page.read_text("utf-8").replace("<html", '<html class="phone"', 1), "utf-8")
@@ -62,7 +62,7 @@ number = int(time.time() // 60 - 29_000_000)  # goes up with every build
 run(BIN / "aapt2.exe", "compile", "--dir", HERE / "res", "-o", OUT / "res.zip")
 run(
     BIN / "aapt2.exe", "link", "-o", OUT / "bare.apk", "-I", JAR, "--manifest", HERE / "AndroidManifest.xml",
-    "--java", OUT / "gen", "-A", OUT / "assets", "--min-sdk-version", "26", "--target-sdk-version", "34",
+    "--java", OUT / "gen", "--custom-package", "local.youcansing", "-A", OUT / "assets", "--min-sdk-version", "26", "--target-sdk-version", "34",
     "--version-code", str(number), "--version-name", release["name"], OUT / "res.zip",
     *(["--debug-mode"] if DEBUG else []),
 )  # fmt: skip

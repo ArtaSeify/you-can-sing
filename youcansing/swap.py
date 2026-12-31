@@ -67,7 +67,7 @@ def put_back(parts):
 
 
 def start():
-    return subprocess.Popen([sys.executable, "-m", "singingapp"], cwd=ROOT)
+    return subprocess.Popen([sys.executable, "-m", "youcansing"], cwd=ROOT)
 
 
 def works(app, number):

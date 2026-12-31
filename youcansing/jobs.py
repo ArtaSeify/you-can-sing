@@ -38,7 +38,7 @@ def _work():
             job = (store.read_json(folder / "status.json") or {}).get("job", "all")
             log = open(folder / "process.log", "w", encoding="utf-8")
             process = subprocess.Popen(
-                [sys.executable, "-m", "singingapp.process", song_id, job],
+                [sys.executable, "-m", "youcansing.process", song_id, job],
                 cwd=store.ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                 creationflags=NO_WINDOW,
             )  # fmt: skip

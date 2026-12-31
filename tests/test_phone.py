@@ -6,17 +6,17 @@ import os
 import socket
 import tempfile
 
-os.environ.setdefault("SINGINGAPP_DATA", tempfile.mkdtemp(prefix="singingapp-test-"))
+os.environ.setdefault("YOUCANSING_DATA", tempfile.mkdtemp(prefix="youcansing-test-"))
 with socket.socket() as probe:
     probe.bind(("127.0.0.1", 0))
-    os.environ["SINGINGAPP_PHONE_PORT"] = str(probe.getsockname()[1])
-os.environ["SINGINGAPP_PHONE_HOST"] = "127.0.0.1"  # tests never listen on the network
+    os.environ["YOUCANSING_PHONE_PORT"] = str(probe.getsockname()[1])
+os.environ["YOUCANSING_PHONE_HOST"] = "127.0.0.1"  # tests never listen on the network
 
 import pytest
 from fastapi.testclient import TestClient
 
-from singingapp import phone, qr
-from singingapp.server import app
+from youcansing import phone, qr
+from youcansing.server import app
 
 
 @pytest.fixture(scope="module")

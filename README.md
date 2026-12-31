@@ -30,7 +30,7 @@ Close PowerShell and open it again, so it finds them.
 
 **4. Start it.**
 
-    .venv\Scripts\python.exe -m singingapp
+    .venv\Scripts\python.exe -m youcansing
 
 The lessons, scales, and starter songs work right away. The first time you add a song of your own, the app downloads its
 AI models once (about 5 to 7 GB). Wear headphones when you sing along, so the microphone hears only you.
@@ -116,7 +116,7 @@ and finished songs are kept on the phone and work anywhere. Scores and range on 
 
 - `phone/`: the app, a web view around `web/` with a small Java part for files and the network. `web/js/phone.js` stands in
   for the server there, and `web/js/fit.js` repeats `fit.py` (change both together).
-- `singingapp/phone.py`: what a phone may ask this PC for, on port 8747. It only runs while turned on, answers only
+- `youcansing/phone.py`: what a phone may ask this PC for, on port 8747. It only runs while turned on, answers only
   private addresses, and needs a key the phone gets with a one-time code. Traffic isn't encrypted, so use it at home.
 - `phone/build.py` builds `phone/YouCanSing.apk`, the file phones download. Run it after changing `web/` or `phone/`.
 - A new key or speed for a song has to come from the PC once.
@@ -142,7 +142,7 @@ anything. It holds no songs, scores, settings, or models; the app downloads its 
 ## Updates
 
 Copies on PCs and phones look for a new version when they start, unless that's switched off in Settings. They ask the address
-in `singingapp/release.json`; while it's empty, updating is off. Only versions signed with `.tools/signing/update-key.pem` are
+in `youcansing/release.json`; while it's empty, updating is off. Only versions signed with `.tools/signing/update-key.pem` are
 accepted. On a PC, `updates.py` downloads the new code and `swap.py` puts it in place once the app has closed. If the new
 version doesn't open, the old one comes back. On a phone, `Updater.java` hands the new app to Android, which asks first. Songs,
 scores, settings, and models are left alone. A folder made with `git clone` isn't updated this way; use `git pull`.
@@ -168,7 +168,7 @@ and marks for what you sing. With both on, the microphone stays off. Both are re
 
 ## Code
 
-- `singingapp/`: song processing, key matching (`fit.py`), starter songs, the phone link, and the local server
+- `youcansing/`: song processing, key matching (`fit.py`), starter songs, the phone link, and the local server
 - `web/`: the interface. Live pitch detection is in `pitch.js`, scoring in `score.js`, lesson text in `lessons.js`
 - `tests/`: run with `.venv\Scripts\python.exe -m pytest`. `serve_test_data.py` serves the app at
   http://127.0.0.1:8738 with throwaway data

@@ -1,4 +1,4 @@
-package local.singingapp;
+package local.youcansing;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;

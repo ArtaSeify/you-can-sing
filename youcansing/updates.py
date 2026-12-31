@@ -22,7 +22,7 @@ import zipfile
 from . import store
 from .audio import NO_WINDOW
 
-PARTS = ("singingapp", "web", "library", "phone", "README.md")  # everything an update replaces
+PARTS = ("youcansing", "web", "library", "phone", "README.md")  # everything an update replaces
 WORK = store.ROOT / ".update"
 STARTED = WORK / "started.txt"  # written once the window shows, so swap.py knows it worked
 RESULT = WORK / "result.json"
@@ -38,7 +38,7 @@ class UpdateError(Exception):
 
 
 def release():
-    return store.read_json(store.ROOT / "singingapp" / "release.json")
+    return store.read_json(store.ROOT / "youcansing" / "release.json")
 
 
 def installed_base():
@@ -71,7 +71,7 @@ def fetch(url, limit):
 def newest():
     """What the newest version is, checked to be from the developer."""
     now = release()
-    address = os.environ.get("SINGINGAPP_UPDATES") or now["address"]
+    address = os.environ.get("YOUCANSING_UPDATES") or now["address"]
     try:
         outer = json.loads(fetch(address.rstrip("/") + "/update.json", 1024 * 1024))
         text = outer["signed"].encode()
@@ -91,7 +91,7 @@ def status(look):
     if result:  # shown once
         found["result"] = result
         RESULT.unlink(missing_ok=True)
-    if not (now["address"] or os.environ.get("SINGINGAPP_UPDATES")):
+    if not (now["address"] or os.environ.get("YOUCANSING_UPDATES")):
         return {**found, "state": "off"}
     if not look:
         return found
@@ -150,7 +150,7 @@ def install():
             (WORK / "new").mkdir(parents=True)
             unpack(data, WORK / "new")
             # The new files replace this folder's code, so the work is done by a copy kept outside it.
-            shutil.copy2(store.ROOT / "singingapp" / "swap.py", WORK / "swap.py")
+            shutil.copy2(store.ROOT / "youcansing" / "swap.py", WORK / "swap.py")
         except OSError as error:
             raise UpdateError(f"The update couldn't be saved: {error}") from error
         log = open(WORK / "swap.log", "w", encoding="utf-8")

@@ -1,6 +1,6 @@
 import numpy as np
 
-from singingapp import audio, fill, process
+from youcansing import audio, fill, process
 
 RATE = audio.RATE
 

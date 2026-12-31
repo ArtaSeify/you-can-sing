@@ -32,9 +32,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
-from singingapp import updates  # noqa: E402
+from youcansing import updates  # noqa: E402
 
-RELEASE = HERE / "singingapp" / "release.json"
+RELEASE = HERE / "youcansing" / "release.json"
 OUT = HERE / "dist" / "release"
 SECRETS = next((p / "signing" for p in (HERE / ".tools", HERE.parent) if (p / "signing").exists()), HERE / ".tools" / "signing")
 KEY = SECRETS / "update-key.pem"
@@ -93,7 +93,7 @@ def package(release, notes, where, page, out=OUT, apk=None, files=None):
             data = (HERE / name).read_bytes()
             if name == "README.md":  # as in make_zip.py
                 data = data.replace(b".venv\\Scripts\\", b"python\\")
-            z.writestr(name, json.dumps(release, indent=2) if name == "singingapp/release.json" else data)
+            z.writestr(name, json.dumps(release, indent=2) if name == "youcansing/release.json" else data)
 
     def about(path):
         data = path.read_bytes()
@@ -122,7 +122,7 @@ def build(name, notes):
         page = address.removesuffix("/latest/download")
         package(release, notes, f"{page}/download/v{name}", page)
     except BaseException:
-        git("checkout", "--", "singingapp/release.json", "phone/YouCanSing.apk")
+        git("checkout", "--", "youcansing/release.json", "phone/YouCanSing.apk")
         raise
     git("commit", "-qam", f"Version {name}")
     print(f"Version {name} is in {OUT}. Nothing is online yet; send it with: tools/publish.py --send")
@@ -140,7 +140,7 @@ def send():
     subprocess.run([gh, "release", "create", tag, *files, "--repo", repo, "--draft",
                     "--title", f"You Can Sing! {new['name']}", "--notes", new["notes"] or "Improvements."], check=True)  # fmt: skip
     subprocess.run([gh, "release", "edit", tag, "--repo", repo, "--draft=false", "--latest"], check=True)
-    os.environ.pop("SINGINGAPP_UPDATES", None)
+    os.environ.pop("YOUCANSING_UPDATES", None)
     for _ in range(30):  # GitHub takes a minute or two to show it everywhere
         try:
             if updates.newest()["number"] == new["number"]:
@@ -247,7 +247,7 @@ def main():
     given = ask.parse_args()
     if given.repo:
         write_release(address=f"https://github.com/{given.repo}/releases/latest/download")
-        print("Saved in singingapp/release.json. Commit it.")
+        print("Saved in youcansing/release.json. Commit it.")
     elif given.code and given.send:
         # In one piece, because git can't resend a piece when GitHub asks it to sign in.
         subprocess.run(["git", "-c", "http.postBuffer=100000000", "push", "origin", "HEAD:refs/heads/main"], cwd=PUBLIC, check=True)

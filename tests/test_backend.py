@@ -1,18 +1,18 @@
 import os
 import tempfile
 
-os.environ["SINGINGAPP_DATA"] = tempfile.mkdtemp(prefix="singingapp-test-")
+os.environ["YOUCANSING_DATA"] = tempfile.mkdtemp(prefix="youcansing-test-")
 
 import numpy as np
 import pytest
 import soundfile as sf
 from fastapi.testclient import TestClient
 
-from singingapp import audio, jobs, starter, store
-from singingapp.fit import best_fit
-from singingapp.notes import clean_contour, drop_strays, segment_notes, split_phrases
-from singingapp.process import split_lines, track_pitch
-from singingapp.server import app
+from youcansing import audio, jobs, starter, store
+from youcansing.fit import best_fit
+from youcansing.notes import clean_contour, drop_strays, segment_notes, split_phrases
+from youcansing.process import split_lines, track_pitch
+from youcansing.server import app
 
 HOP = 0.016
 
@@ -113,7 +113,7 @@ def test_shifted_audio_has_the_right_pitch_and_length(client):
     samples, _ = sf.read(path, always_2d=True)
     original, _ = sf.read(folder / "vocals.flac", always_2d=True)
     assert len(samples) == pytest.approx(len(original) / 0.75, rel=0.005)
-    from singingapp.process import to_mono_16k
+    from youcansing.process import to_mono_16k
 
     midi, hop = track_pitch(to_mono_16k(samples.T))
     first = store.read_json(folder / "analysis.json")["notes"][0]

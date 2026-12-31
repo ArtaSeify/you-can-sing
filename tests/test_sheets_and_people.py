@@ -3,7 +3,7 @@ import os
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-os.environ.setdefault("SINGINGAPP_DATA", tempfile.mkdtemp(prefix="singingapp-test-"))
+os.environ.setdefault("YOUCANSING_DATA", tempfile.mkdtemp(prefix="youcansing-test-"))
 
 import mido
 import numpy as np
@@ -11,8 +11,8 @@ import pytest
 import soundfile as sf
 from fastapi.testclient import TestClient
 
-from singingapp import details, library, sheet, store
-from singingapp.server import app
+from youcansing import details, library, sheet, store
+from youcansing.server import app
 
 
 @pytest.fixture(scope="module")
