@@ -82,6 +82,7 @@ function stage(page, song, go) {
   let hold = 0; // seconds of silence before the music starts
   let mic = null;
   let ended = false;
+  let unseen = false; // a song ended during karaoke, and its score can still be shown
   let closed = false;
   let from = -RUN_UP; // where this run started
   let whole = true; // only full runs at one setting count toward saved scores
@@ -103,7 +104,7 @@ function stage(page, song, go) {
     step: 0.1,
     value: 0,
     ariaLabel: "Position in the song",
-    oninput: () => restart(Number(seek.value), { full: false }),
+    oninput: () => moveTo(Number(seek.value)),
   });
   const keyLabel = h("span.value");
   // The buttons only choose. Nothing loads until "Change key" is pressed.
@@ -157,23 +158,23 @@ function stage(page, song, go) {
         settings[key] = box.checked; // at once, so the page follows even if saving fails
         if (key === "karaoke") vocals.usual();
         showOptions();
-        if (!needsMic()) closeMic();
-        else if (player.playing) listen();
         saveSettings({ [key]: box.checked }).catch((error) => toast(error.message));
+        if (key === "hide_notes" && hasSheet) setSheet(showSheet);
+        if (key === "hide_notes" && !settings.hide_notes && canLookBack())
+          player.seek(analysis.notes.find((n) => n.start >= from)?.start ?? 0); // the start of what was sung
+        if (unseen && !settings.karaoke) results();
       },
     });
     return h("label.check", box, label);
   };
-  const needsMic = () => !(settings.karaoke && settings.hide_singing);
-  function closeMic() {
-    mic?.close();
-    mic = null;
-    live = null;
-  }
+  const hideNotes = option("hide_notes", "Hide the notes to sing");
+  const hideSinging = option("hide_singing", choir ? "Hide our notes" : "Hide my notes");
   function showOptions() {
     page.classList.toggle("karaoke", settings.karaoke);
     page.classList.toggle("hide-singing", settings.hide_singing);
+    page.classList.toggle("hide-notes", settings.hide_notes);
     highway.plain = settings.hide_singing;
+    highway.blind = settings.hide_notes;
     if (settings.hide_singing) sheetView?.clear();
   }
   const sheetBox = h(".sheet", { tabIndex: 0, role: "img", ariaLabel: "Sheet music" });
@@ -182,17 +183,34 @@ function stage(page, song, go) {
   function setSheet(on) {
     showSheet = on;
     sheetToggle.setAttribute("aria-pressed", on);
-    sheetBox.hidden = !on;
-    canvas.classList.toggle("short", on);
-    if (on) sheetView.load(shift).catch((error) => toast(error.message));
+    const visible = on && !settings.hide_notes; // the sheet would give the notes away
+    sheetToggle.disabled = settings.hide_notes;
+    sheetBox.hidden = !visible;
+    canvas.classList.toggle("short", visible);
+    if (visible) sheetView.load(shift).then(() => (marked = 0)).catch((error) => toast(error.message));
   }
   /** Go to a clicked note: the next time it's sung after now, or else the first. */
   function jumpTo(noteId) {
     const times = analysis.notes.filter((n) => n.id === noteId).map((n) => n.start);
     if (!times.length) return;
     const now = player.heard();
-    restart(Math.max(0, (times.find((t) => t > now) ?? times[0]) - 0.3), { full: false });
+    moveTo(Math.max(0, (times.find((t) => t > now) ?? times[0]) - 0.3));
   }
+  // After the song, the picture can be dragged to look back over it.
+  let dragged = null;
+  canvas.addEventListener("pointerdown", (event) => {
+    if (!canLookBack()) return;
+    dragged = event.clientX;
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (dragged === null || !canLookBack()) return;
+    const by = ((dragged - event.clientX) / highway.perSecond) * (highway.rtl ? -1 : 1);
+    dragged = event.clientX;
+    moveTo(Math.max(0, Math.min(analysis.duration, player.position + by)));
+  });
+  for (const name of ["pointerup", "pointercancel"]) canvas.addEventListener(name, () => (dragged = null));
+  const lookTip = h("p.tip", { hidden: true }, "Drag the picture or the slider to look back over how you sang.");
   let marked = 0; // notes already coloured on the sheet
   const busy = h(".busy", "Getting the song ready…");
   const count = h(".count", { hidden: true, ariaHidden: "true" });
@@ -247,6 +265,7 @@ function stage(page, song, go) {
       ),
     ),
   );
+  page.append(lookTip);
   if (hasSheet) page.append(sheetBox);
   if (lines.length) page.append(h(".lyrics", lineNow, lineNext));
   const delayTip = h("p.tip", { hidden: true },
@@ -269,7 +288,7 @@ function stage(page, song, go) {
       vocals.box,
       backing.box,
       settings.sound_profiles?.length ? h(".control", h("span", "Sound"), profilePick(() => (delayTip.hidden = delays().measured))) : null,
-      h(".control.options", option("karaoke", "Karaoke mode"), option("hide_singing", choir ? "Hide our notes" : "Hide my notes")),
+      h(".control.options", option("karaoke", "Karaoke mode"), hideNotes, hideSinging),
     ),
     delayTip,
     h(
@@ -314,6 +333,7 @@ function stage(page, song, go) {
 
   function apply(nextShift, nextSpeed) {
     // Changing anything partway makes it a mixed run, scored from here on.
+    unseen = false;
     if (player.position > 0) whole = false;
     from = player.position;
     [shift, speed] = [nextShift, nextSpeed];
@@ -394,21 +414,16 @@ function stage(page, song, go) {
     playButton.textContent = PAUSE;
   }
 
-  /** Open the microphone, unless nothing on the page would use it. */
+  /** Open the microphone. Karaoke uses it too, so the score is there once karaoke is turned off. */
   async function listen() {
-    if (mic || opening || !needsMic()) return;
+    if (mic || opening) return;
     opening = true;
     try {
       const opened = choir ? await openAll() : await Mic.open(settings.mic_id, hear);
-      if (closed || !needsMic()) opened.close();
+      if (closed) opened.close();
       else {
         mic = opened;
         delayTip.hidden = delays().measured;
-        if (player.playing) {
-          // Nothing was heard until now, so score only what comes next.
-          from = Math.max(from, player.heard());
-          whole = false;
-        }
       }
     } catch (error) {
       toast(`${micProblem(error)} The song still plays, without a score.`);
@@ -436,8 +451,16 @@ function stage(page, song, go) {
   }
 
   // --- Moving around
+  /** Whether a finished run is still there to look back over. */
+  const canLookBack = () => ended && (choir ? choir.singers.some((s) => s.trace.length) : trace.length) > 0;
+  /** Go to a place in the song: to sing from there, or just to look once the song is over. */
+  function moveTo(position) {
+    if (canLookBack()) player.seek(position);
+    else restart(position, { full: false });
+  }
   function restart(position, { full = position <= 0, part = null } = {}) {
     ended = false;
+    unseen = false;
     counting = null;
     hold = 0;
     whole = full;
@@ -504,7 +527,9 @@ function stage(page, song, go) {
     lyrics(position);
     seek.value = Math.max(0, position);
     time.textContent = `${clock(position)} / ${clock(analysis.duration)}`;
-    if (hasSheet && showSheet && scorer) followSheet(position);
+    lookTip.hidden = !canLookBack();
+    canvas.classList.toggle("look", !lookTip.hidden);
+    if (hasSheet && !sheetBox.hidden && scorer) followSheet(position);
     if (!scorer || !player.playing) return;
 
     // Leave out the note being sung now, or the score would dip on every new note.
@@ -520,7 +545,8 @@ function stage(page, song, go) {
       player.pause();
       ended = true;
       playButton.textContent = "▶  Sing again";
-      if (!settings.karaoke) results();
+      if (settings.karaoke) unseen = true;
+      else results();
     }
   });
 
@@ -532,14 +558,15 @@ function stage(page, song, go) {
     const near = position > here.start - 1 && position < (next ? Math.min(next.start, here.end + 2) : here.end + 0.5);
     const share = next ? Math.max(0, Math.min(1, (position - here.start) / (next.start - here.start))) : 0;
     sheetView.follow(near ? here.id : null, next?.id, share);
-    if (!player.playing || !mic || settings.hide_singing) return;
-    while (marked < notes.length && notes[marked].end < position - 0.3) {
+    if (!(player.playing || canLookBack()) || !mic || settings.hide_singing) return;
+    while (marked < notes.length && (ended || notes[marked].end < position - 0.3)) {
       if (notes[marked].start >= from) sheetView.mark(notes[marked].id, scorer.noteScore(marked) >= 0.5);
       marked += 1;
     }
   }
 
   async function results() {
+    unseen = false;
     const total = scorer.summary(from);
     if (total.sung < 3) {
       if (mic) toast("I didn't hear any singing. Check your microphone in Settings.");
@@ -587,11 +614,20 @@ function stage(page, song, go) {
         h(
           ".row.end",
           button("Close", () => close()),
+          compareButton(close),
           hardest?.score < 85 ? button("Practice the hardest line", practiceHardest, "primary") : null,
         ),
       ];
     });
   }
+
+  /** After singing with the notes hidden: show them, next to what was sung. */
+  const compareButton = (close) =>
+    settings.hide_notes &&
+    button("Compare with the notes", () => {
+      close();
+      for (const label of [hideSinging, hideNotes]) if (label.control.checked) label.control.click();
+    });
 
   async function groupResults(total, covered) {
     board.update(from);
@@ -621,6 +657,7 @@ function stage(page, song, go) {
       h(
         ".row.end",
         button("Close", () => close()),
+        compareButton(close),
         hardest?.score < 85
           ? button("Practice the hardest line", () => {
               close();
@@ -741,7 +778,7 @@ function stage(page, song, go) {
   return () => {
     closed = true;
     stopFrames();
-    page.classList.remove("karaoke", "hide-singing");
+    page.classList.remove("karaoke", "hide-singing", "hide-notes");
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("visibilitychange", onHide);
     mic?.close();

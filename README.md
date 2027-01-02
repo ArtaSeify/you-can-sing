@@ -2,7 +2,7 @@
 
 A Windows desktop app that teaches beginners to sing. It tests your vocal range, gives short
 interactive lessons, and lets you sing along to your own audio files while comparing your notes
-with the singer's.
+with the singer's. Free mode names the notes you sing and times how long you hold them, without a song.
 
 There's also an [Android app](#android-app), which gets its songs from the app on your PC.
 
@@ -75,8 +75,9 @@ For the same reason, an app you built can't install official updates.
 1. Two Mel-Band RoFormer models (`roformer.py`) separate the voices from the music, then the lead singer from the harmonies.
 2. GAME (`note_model.py`) finds the notes, and SwiftF0 tracks the exact pitch used to trim them.
 3. Whisper large-v3 writes down the lyrics. If published lyrics on [LRCLIB](https://lrclib.net) match what was heard
-   (`lyrics.py`), they are used instead. `align.py` then times every word
-   by matching the whole text to the whole song.
+   (`lyrics.py`), they are used instead. Less has to match when the title, artist, and length all do. `align.py` then times every word
+   by matching the whole text to the whole song. Published line times guide it when they suit the recording.
+   Where an ad-lib covers a line that's repeated, `repeats.py` takes the tune from the other time, if it can be heard.
 4. Notes come from the lead singer, so when people sing together or take turns some words can end up without any.
    `fill.py` finds those in the full vocal track instead, and removes published lines this recording doesn't have.
 5. If sheet music is attached, `follow.py` lines it up with the recording, in any key or tempo.
@@ -165,8 +166,10 @@ already out there can never be updated again.
 
 ## Karaoke
 
-*Karaoke mode* on the sing page silences the singer and shows and saves no scores. *Hide my notes* leaves out the line, colors,
-and marks for what you sing. With both on, the microphone stays off. Both are remembered for each singer.
+*Karaoke mode* on the sing page silences the singer and hides the score. You're still scored, so turning it off shows
+your score, also after the song has ended. Otherwise the score isn't saved. *Hide my notes* leaves out the line, colors, and
+marks for what you sing. *Hide the notes to sing* leaves out the tune instead, and the sheet music. Once the song is over,
+drag the picture to look back over it, with the notes shown again to compare. All three are remembered for each singer.
 
 ## Code
 

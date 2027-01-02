@@ -18,6 +18,8 @@ LETTERS = "-aienoutsrmkldghybpwcvjzf'qx"
 STAR = len(LETTERS)  # stands for any singing that isn't in the text
 STAR_COST = -0.5
 RUN, FREE, PULL, MOST = 2, 1.0, 1.0, 4.0  # how strongly heard words guide the match
+EARLY = 0.5  # seconds a line may start before its published time
+AGREE = 1.0  # seconds between a published line time and the same line heard
 
 HANGUL = (
     "g kk n d tt r m b pp s ss  j jj ch k t p h".split(" "),
@@ -75,27 +77,56 @@ def anchors(lines, heard):
     return times
 
 
-def place(scores, lines, heard=()):
-    """[[(start, end, confidence)] per word] per line. lines: [[word]]."""
+def fit_times(lines, heard, spans):
+    """Published line times moved to suit this recording, or None if they're for another one.
+
+    Words that were heard say how far off they are. Some are always misheard or belong to
+    another repeat, so it's enough when most agree.
+    """
+    near = anchors(lines, heard)
+    firsts = np.cumsum([0] + [len(words) for words in lines])[:-1]
+    off = np.array([near[i] - start for i, (start, _) in zip(firsts, spans)])
+    off = off[~np.isnan(off)]
+    if len(off) < 5:
+        return None
+    by = np.median(off)
+    if np.mean(np.abs(off - by) < AGREE) < 0.5:
+        return None
+    by = by if abs(by) > AGREE / 2 else 0  # a little is just how the two mark a start
+    return [(start + by, end + by) for start, end in spans]
+
+
+def place(scores, lines, heard=(), spans=None):
+    """[[(start, end, confidence)] per word] per line. lines: [[word]].
+
+    spans: roughly when each line is sung, as (from, to). They're used instead of the words heard.
+    """
     scores = np.asarray(scores, np.float32)
     scores = np.concatenate([scores, np.full((len(scores), 1), STAR_COST, np.float32)], 1)
-    near = anchors(lines, heard) if len(heard) else None
+    pull = PULL
+    if spans:
+        pull = PULL * 3
+        # The first word starts the line; the others only have to come before the next one.
+        near = np.array([(a + FREE - EARLY, b if k else a + EARLY) for words, (a, b) in zip(lines, spans) for k in range(len(words))], float)
+    else:
+        near = np.stack([anchors(lines, heard)] * 2, 1)
+    unknown = (np.nan, np.nan)
     # Every letter, with an optional pause before and after each.
-    tokens, owner, times = [0, STAR], [-1, -1], [np.nan, np.nan]
+    tokens, owner, times = [0, STAR], [-1, -1], [unknown, unknown]
     count = 0
     for words in lines:
         for word in words:
             for letter in [LETTERS.index(c) for c in spell(word)] or [STAR]:
                 tokens += [0, letter]
                 owner += [-1, count]
-                times += [np.nan, near[count] if near is not None else np.nan]
+                times += [unknown, near[count]]
             count += 1
         tokens += [0, STAR]
         owner += [-1, -1]
-        times += [np.nan, np.nan]
+        times += [unknown, unknown]
     tokens.append(0)
     owner.append(-1)
-    times.append(np.nan)
+    times.append(unknown)
     tokens, times = np.array(tokens), np.array(times, np.float32)
     # Two equal letters in a row need the pause between them.
     leap = np.zeros(len(tokens), bool)
@@ -106,7 +137,8 @@ def place(scores, lines, heard=()):
     best[:2] = scores[0, tokens[:2]]
     back = np.zeros((len(scores), len(tokens)), np.int8)
     options = np.full((3, len(tokens)), -np.inf, np.float32)
-    known = np.flatnonzero(~np.isnan(times))
+    known = np.flatnonzero(~np.isnan(times[:, 0]))
+    early, late = times[known].T
     for t in range(1, len(scores)):
         options[0] = best
         options[1, 1:] = best[:-1]
@@ -114,8 +146,8 @@ def place(scores, lines, heard=()):
         back[t] = options.argmax(0)
         best = options.max(0) + scores[t, tokens]
         if len(known):
-            off = np.abs(t * second - times[known]) - FREE
-            best[known] -= np.clip(off * PULL, 0, MOST)
+            off = np.maximum(early - t * second, t * second - late) - FREE
+            best[known] -= np.clip(off * pull, 0, MOST)
     state = len(tokens) - 1 if best[-1] >= best[-2] else len(tokens) - 2
     first, last = np.zeros(count, int), np.zeros(count, int)
     sure = [[] for _ in range(count)]

@@ -16,11 +16,11 @@ os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
 import numpy as np  # noqa: E402
 
-from . import audio, details, fill, follow, lyrics, notes as notelib  # noqa: E402
+from . import audio, details, fill, follow, lyrics, notes as notelib, repeats  # noqa: E402
 
-VERSION = 4  # goes up when songs prepared by older versions are worth redoing
+VERSION = 5  # goes up when songs prepared by older versions are worth redoing
 NOTES_VERSION = 2  # songs from this version on only need their lyrics redone
-WORDS_VERSION = 3  # songs from this version on only need notes for the words that have none
+WORDS_VERSION = 5  # songs from this version on only need notes for the words that have none
 CONTOUR_HOP = 0.02
 
 
@@ -196,25 +196,41 @@ def transcribe(model, mono16k, notes, report):
     return words, info.language
 
 
-def time_words(mono16k, rows, heard, report=lambda fraction: None):
+def split_row(words, longest=12):
+    """A long line in parts that read well: cut near the middle, but rather at a comma or bracket."""
+    if len(words) <= longest:
+        return [words]
+
+    def cost(k):
+        before, after = words[k - 1]["text"], words[k]["text"]
+        good = 3 if before[-1] in ").?!" or after[0] == "(" else 2 if before[-1] in ",;:" else 0
+        return abs(k - len(words) / 2) - good
+
+    cut = min(range(3, len(words) - 2), key=cost)
+    return split_row(words[:cut], longest) + split_row(words[cut:], longest)
+
+
+def time_words(mono16k, rows, heard, report=lambda fraction: None, spans=None):
     """Karaoke lines for known text, timed to the singing.
 
-    rows: [text]. heard: roughly timed words. Returns None for writing systems
+    rows: [text]. heard: roughly timed words. spans: when each row is sung, if that's known better. Returns None for writing systems
     the aligner can't spell.
     """
-    rows = [words for words in (row.split() for row in rows) if words]
+    rows = [row.split() for row in rows]
+    if spans:
+        spans = [span for span, words in zip(spans, rows) if words]
+    rows = [words for words in rows if words]
     every = [w for words in rows for w in words]
     if not every or sum(not align.spell(w) for w in every) > 0.2 * len(every):
         return None
-    placed = align.place(align.listen(mono16k, report), rows, heard)
+    placed = align.place(align.listen(mono16k, report), rows, heard, spans)
     lines = []
     for words, times in zip(rows, placed):
         timed = [
             {"start": round(start, 2), "end": round(max(end, start + 0.05), 2), "text": text}
             for text, (start, end, _) in zip(words, times)
         ]
-        for k in range(0, len(timed), 12):
-            part = timed[k : k + 12]
+        for part in split_row(timed):
             # A line squeezed into no time at all isn't sung in this recording.
             if part[-1]["end"] - part[0]["start"] < 0.07 * len(part):
                 continue
@@ -236,7 +252,7 @@ def write_lyrics(mono, notes, meta, length, look_up, report, corrected=None):
     """
     words, _ = transcribe(lyrics_model(), mono, notes, lambda f: report(0.8 * f))
     lines = split_lines(words)
-    known, about = None, {"source": "heard"}
+    known, about, spans = None, {"source": "heard"}, None
     if corrected:
         rows, about = [line["text"] for line in corrected], {"source": "edited"}
         fallback = corrected
@@ -251,13 +267,19 @@ def write_lyrics(mono, notes, meta, length, look_up, report, corrected=None):
                 known = found["text"]
                 about = {"source": "lrclib", "title": found["title"], "artist": found["artist"]}
         rows = details.rows(known) if known else [line["text"] for line in lines]
+        if about["source"] == "lrclib" and found["synced"]:
+            sung, times = lyrics.spans(found["synced"], length)
+            spans = align.fit_times([row.split() for row in sung], words, times)
+            if not spans and found["match"] < lyrics.ENOUGH:
+                spans = times  # too little was heard to check them
+            rows = sung if spans else rows
         fallback = (details.align(known, lines) if known else None) or lines
     if fallback is lines and known:
         without = {"source": "heard"}
     else:
         without = about
     try:
-        timed = time_words(mono, rows, words, lambda f: report(0.8 + 0.2 * f))
+        timed = time_words(mono, rows, words, lambda f: report(0.8 + 0.2 * f), spans)
         if timed:
             return timed, about
     except Exception:
@@ -313,6 +335,7 @@ def process(song_id):
         "phrases": notelib.split_phrases(found),
         "range": notelib.note_range(found),
     }
+    analysis = repeats.repair(analysis, vocals)
     analysis = fill.fill(analysis, vocals, lambda f: report("Filling in missed notes", 0.98))
     follow.save(folder, analysis)
     store.write_json(folder / "status.json", {"state": "ready", "warning": warning})
@@ -345,7 +368,7 @@ def redo_lyrics(song_id):
     )  # fmt: skip
     if analysis.get("version", 1) >= NOTES_VERSION:
         analysis["version"] = VERSION
-    analysis = fill.fill({**analysis, "lines": lines, "lyrics": about}, vocals)
+    analysis = fill.fill(repeats.repair({**analysis, "lines": lines, "lyrics": about}, vocals), vocals)
     follow.save(folder, analysis)
     store.write_json(folder / "status.json", {"state": "ready"})
 

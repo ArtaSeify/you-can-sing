@@ -152,7 +152,7 @@ public final class MainActivity extends Activity {
         Map<String, String> headers = new HashMap<>();
         headers.put("Cache-Control", "no-store");
         headers.put("X-Content-Type-Options", "nosniff");
-        headers.put("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        headers.put("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; "
             + "object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'");
         return new WebResourceResponse(type, text ? "utf-8" : null, status, reason, headers, body);
     }

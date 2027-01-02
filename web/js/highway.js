@@ -22,7 +22,6 @@ const COLORS = {
   wordDone: "rgba(243,234,215,.45)",
 };
 const NARROW = 600; // phones held upright get a tighter picture
-const NOW = 0.3; // where "now" sits across the picture
 
 export class Highway {
   constructor(canvas) {
@@ -31,7 +30,9 @@ export class Highway {
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(canvas);
     this.rtl = false; // time runs from right to left
+    this.nowAt = 0.3; // where "now" sits across the picture
     this.plain = false; // leave out everything about what is being sung
+    this.blind = false; // leave out the notes to sing
     this.setNotes([]);
     this.resize();
   }
@@ -96,7 +97,7 @@ export class Highway {
     if (this.plain) voices = [];
     this.low += (this.goal[0] - this.low) * 0.08;
     this.high += (this.goal[1] - this.high) * 0.08;
-    const past = (width - LEFT) * NOW; // pixels
+    const past = (width - LEFT) * this.nowAt; // pixels
     const nowX = this.rtl ? width - LEFT - past : LEFT + past;
     const x = (at) => nowX + (at - position) * PER_SECOND * (this.rtl ? -1 : 1);
     const from = position - past / PER_SECOND;
@@ -141,7 +142,7 @@ export class Highway {
     }
 
     const thick = Math.max(9, Math.min(24, row * 0.95));
-    for (const lane of this.lanes) {
+    for (const lane of this.blind ? [] : this.lanes) {
       for (const [i, note] of lane.notes.entries()) {
         if (note.end < from || note.start > to) continue;
         const active = note.start <= position && position < note.end;
@@ -160,7 +161,7 @@ export class Highway {
           ctx.save();
           ctx.clip();
           for (const [k, { color, share }] of lane.fills.entries()) {
-            const part = note.start < position && !this.plain ? share(i) : 0;
+            const part = this.plain ? 0 : share(i);
             if (part <= 0.02) continue;
             ctx.fillStyle = color;
             const sung = Math.max(3, w * part);
@@ -205,12 +206,12 @@ export class Highway {
     ctx.stroke();
 
     voices.forEach(({ trace, color }, i) =>
-      this.drawTrace(trace, from, x, color, (i - (voices.length - 1) / 2) * 4)); // side by side when they agree
+      this.drawTrace(trace, from, to, x, color, (i - (voices.length - 1) / 2) * 4)); // side by side when they agree
     this.drawLives(voices, nowX);
     ctx.restore();
   }
 
-  /** Each syllable under the note it belongs to. */
+  /** Each syllable under the note it belongs to, or along the bottom while the notes are hidden. */
   drawWords(from, to, x, position, thick) {
     const { ctx } = this;
     ctx.font = "600 15px 'Segoe UI Variable Text','Segoe UI',sans-serif";
@@ -225,7 +226,8 @@ export class Highway {
       // Fast syllables take turns on two rows so they don't cover each other.
       raised = along < edge ? 1 - raised : 0;
       edge = along + ctx.measureText(text).width + 6;
-      const y = Math.min(this.height - 9 - raised * 17, this.y(midi) + thick / 2 + 12 + raised * 17);
+      const lowest = this.height - 9 - raised * 17;
+      const y = this.blind ? lowest : Math.min(lowest, this.y(midi) + thick / 2 + 12 + raised * 17);
       ctx.lineWidth = 4;
       ctx.lineJoin = "round";
       ctx.strokeStyle = "#0b1715";
@@ -236,13 +238,14 @@ export class Highway {
     ctx.direction = "ltr";
   }
 
-  drawTrace(trace, from, x, color, down) {
+  drawTrace(trace, from, to, x, color, down) {
     const { ctx } = this;
     const clampY = (m) => Math.max(5, Math.min(this.height - 5, this.y(m) + down));
     ctx.lineCap = ctx.lineJoin = "round";
     for (let i = trace.length - 1; i > 0; i--) {
       const [a, b] = [trace[i - 1], trace[i]];
       if (b.at < from) break;
+      if (a.at > to) continue;
       if (b.at - a.at > 0.08 || Math.abs(b.shown - a.shown) > 3) continue;
       ctx.strokeStyle = color ?? (b.ok === null ? COLORS.free : b.ok ? COLORS.hit : COLORS.you);
       ctx.globalAlpha = color && !b.ok ? 0.6 : 1;
@@ -278,6 +281,7 @@ export class Highway {
     ctx.beginPath();
     ctx.arc(nowX, y, 8, 0, 7);
     ctx.fill();
+    if (!label) return;
     const text = label + (ok === false ? (diff > 0 ? "  ↓ lower" : "  ↑ higher") : "");
     ctx.font = "600 14px 'Segoe UI Variable Text','Segoe UI',sans-serif";
     const w = ctx.measureText(text).width + 18;

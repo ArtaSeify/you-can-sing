@@ -1,7 +1,8 @@
 """Published lyrics from LRCLIB (https://lrclib.net), a free, open lyrics database.
 
 Only the song's title and artist are sent. A result is used only if it matches
-what was heard in the recording.
+what was heard in the recording. Singing is easy to mishear, so less has to match
+when the title, artist, and length all say it's the same song.
 """
 
 import difflib
@@ -17,18 +18,42 @@ NOISE = re.compile(
     r"\b(official|music|lyrics?|video|audio|visuali[sz]er|hd|hq|4k|mv|m/v|live|remaster(ed)?|\d+kbps)\b", re.I
 )
 
+ENOUGH = 0.45  # share of the words heard that have to match
+ENOUGH_SAME = 0.2  # the same, for timed lyrics that are listed as this very song
+
+CREDIT = re.compile(r"(shared via|synced by|lyrics? by|subtitles? by|uploaded by)\b", re.I)  # not sung
+
 
 def plain(text):
     text = unicodedata.normalize("NFKC", text.lower())
     return re.findall(r"[^\W_]+", re.sub(r"['’]", "", text))
 
 
-def queries(title, artist):
-    """Ways to search, from file names like "AmazingGrace" or "Artist - Song (Official Video)"."""
+def bare_title(title):
+    """A title without "(feat. Somebody)", "Official Video", and the like."""
     title = re.sub(r"[_]+", " ", title)
     if " " not in title.strip():
         title = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", title)
-    bare = " ".join(NOISE.sub(" ", re.sub(r"[\(\[].*?[\)\]]", " ", title)).split())
+    return " ".join(NOISE.sub(" ", re.sub(r"[\(\[].*?[\)\]]", " ", title)).split())
+
+
+def same_song(title, artist, duration, result):
+    """Whether a result has this title, artist, and length. The artist may also be part of the title."""
+    ours = set(plain(f"{bare_title(title)} {artist}"))
+    name = set(plain(bare_title(result.get("trackName") or "")))
+    by = set(plain(result.get("artistName") or ""))
+    rest = ours - name
+    return (
+        abs((result.get("duration") or 0) - duration) < 3
+        and bool(name and rest and by)
+        and name <= ours
+        and (rest <= by or by <= rest)
+    )
+
+
+def queries(title, artist):
+    """Ways to search, from file names like "AmazingGrace" or "Artist - Song (Official Video)"."""
+    bare = bare_title(title)
     found = [f"{bare} {artist}".strip(), bare]
     if "-" in bare:
         found += [" ".join(bare.replace("-", " ").split())]
@@ -70,8 +95,12 @@ def find(title, artist, duration, heard, search=ask):
             match = similarity(text, heard)
             # Lyrics timed to a recording of the same length beat equal ones without times.
             timed = bool(r.get("syncedLyrics")) and near(r) < 5
-            rank = match + (0.05 if timed else 0) - min(near(r), 60) * 0.001
-            if match >= 0.45 and (best is None or rank > best["rank"]):
+            # Words that were misheard can't say when the lines are sung, so the lyrics have to.
+            same = same_song(title, artist, duration, r)
+            enough = ENOUGH_SAME if timed and same else ENOUGH
+            # A tidy entry beats the same words with an uploader's additions.
+            rank = match + (0.05 if timed else 0) + (0.02 if same else 0) - min(near(r), 60) * 0.001
+            if match >= enough and (best is None or rank > best["rank"]):
                 best = {
                     "rank": rank, "match": round(match, 3), "text": text,
                     "synced": synced(r["syncedLyrics"]) if timed else [],
@@ -80,6 +109,14 @@ def find(title, artist, duration, heard, search=ask):
         if best and best["match"] > 0.75:
             break
     return best
+
+
+def spans(rows, length):
+    """Lines from synced(), without the empty ones, and when each is sung: ([line], [(from, to)])."""
+    ends = [start for start, _ in rows[1:]] + [length]
+    sung = [(line, (start, max(start, end))) for (start, line), end in zip(rows, ends)
+            if plain(line) and not CREDIT.match(line)]
+    return [line for line, _ in sung], [span for _, span in sung]
 
 
 def synced(text):

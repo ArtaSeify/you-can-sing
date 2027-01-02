@@ -8,7 +8,7 @@ import { bestFit } from "./fit.js";
 const { Phone } = window;
 const SETTINGS = {
   mic_id: "", latency_ms: 60, delays: {}, sound_profiles: [], sound_profile: "", group: [], find_lyrics: true, check_updates: true,
-  difficulty: "easy", karaoke: false, hide_singing: false, vocals_volume: 0.6, backing_volume: 0.9,
+  difficulty: "easy", karaoke: false, hide_singing: false, hide_notes: false, vocals_volume: 0.6, backing_volume: 0.9,
 };
 const DEVICE = ["mic_id", "latency_ms", "delays", "sound_profiles", "sound_profile", "group", "check_updates"];
 const AWAY = "Your PC can't be reached. Check that You Can Sing! is open on it, and that your phone is on the same Wi-Fi.";

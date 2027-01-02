@@ -39,6 +39,7 @@ DEFAULTS = {
         "difficulty": "easy",
         "karaoke": False,
         "hide_singing": False,
+        "hide_notes": False,
         "vocals_volume": 0.6,
         "backing_volume": 0.9,
     },

@@ -30,6 +30,13 @@ def test_heard_words_choose_the_right_repeat():
     assert np.allclose([w[0] for w in placed[0]], [10, 10.5, 11], atol=0.03)
 
 
+def test_known_line_times_choose_the_right_repeat():
+    script = [(6, "la"), (6.5, "me"), (10, "la"), (10.5, "me")]
+    misheard = [{"start": t, "end": t + 0.3, "text": w} for t, w in script[:2]]
+    placed = align.place(sing(script, 13), [["la", "me"]], misheard, [(9.6, 13)])
+    assert np.allclose([w[0] for w in placed[0]], [10, 10.5], atol=0.03)
+
+
 def test_other_writing_systems():
     assert align.spell("Déjà-vu!") == "dejavu"
     assert align.spell("한국") == "hanguk"

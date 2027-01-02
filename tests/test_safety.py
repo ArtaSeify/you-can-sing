@@ -45,6 +45,7 @@ def test_pages_can_only_run_our_own_code(client):
     for path in ("/", "/js/app.js", "/api/state"):
         headers = client.get(path).headers
         assert "default-src 'self'" in headers["content-security-policy"]
+        assert "font-src 'self' data:" in headers["content-security-policy"]  # sheet music brings its own font
         assert "script-src" not in headers["content-security-policy"]  # so inline scripts stay off too
         assert headers["x-content-type-options"] == "nosniff" and headers["x-frame-options"] == "DENY"
     for path in ("/docs", "/redoc", "/openapi.json"):

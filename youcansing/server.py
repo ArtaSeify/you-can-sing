@@ -45,7 +45,7 @@ app.add_middleware(limits.Limit)
 
 # Even if something harmful got into a page, it couldn't run, load anything from outside, or be framed.
 SAFE = {
-    "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+    "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; "
     "object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -269,6 +269,7 @@ class Settings(BaseModel):
     difficulty: Optional[Literal["easy", "normal", "strict"]] = None
     karaoke: Optional[bool] = None
     hide_singing: Optional[bool] = None
+    hide_notes: Optional[bool] = None
     vocals_volume: Optional[float] = Field(None, ge=0, le=1)
     backing_volume: Optional[float] = Field(None, ge=0, le=1)
 

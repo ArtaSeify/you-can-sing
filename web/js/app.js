@@ -2,6 +2,7 @@
 
 import { voiceLabel } from "./music.js";
 import { stopExercise } from "./exercises.js";
+import { free } from "./free.js";
 import { home, lesson, lessons, settings, voice } from "./pages.js";
 import { library } from "./library.js";
 import { people } from "./people.js";
@@ -12,12 +13,13 @@ import { scales, songs } from "./songs.js";
 import { lookForUpdate } from "./updates.js";
 import { h, loadState, local, state, toast } from "./ui.js";
 
-const PAGES = { home, lessons, lesson, scales, songs, library, sing, voice, test: rangeTest, settings, people };
+const PAGES = { home, lessons, lesson, scales, songs, library, sing, free, voice, test: rangeTest, settings, people };
 const LINKS = [
   ["home", "Home"],
   ["lessons", "Lessons"],
   ["scales", "Scales"],
   ["songs", "Songs"],
+  ["free", local ? "Free" : "Free mode"],
   ["voice", "My voice"],
   ["settings", "Settings"],
 ];
@@ -47,7 +49,7 @@ function show() {
     if (link.hash === `#${parent}`) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  window.Phone?.awake(["sing", "lesson", "test"].includes(known));
+  window.Phone?.awake(["sing", "lesson", "test", "free"].includes(known));
   leave = PAGES[known](page, go, id) ?? null;
 }
 

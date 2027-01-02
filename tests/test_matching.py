@@ -124,6 +124,25 @@ def test_lyrics_must_match_what_was_heard():
     assert lyrics.find("Duck", "", 100, heard, offline) is None
 
 
+def test_misheard_song_is_known_by_its_name_and_length():
+    words = "one little duck went swimming far away over hills and back again today quite alone".split()
+    timed = f"[00:10.00] {' '.join(words[:8])}\n[00:15.00]\n[00:20.00] {' '.join(words[8:])}"
+    row = {"id": 1, "trackName": "Duck / Goose", "artistName": "The Pond - Topic", "duration": 101,
+           "plainLyrics": " ".join(words), "syncedLyrics": timed}  # fmt: skip
+    heard = words[:5] + ["love"] * 10  # a third of it is right
+
+    def find(title="Duck / Goose (feat. Swan)", artist="The Pond", **changes):
+        return lyrics.find(title, artist, 100, heard, lambda q: [{**row, **changes}])
+
+    found = find()
+    assert lyrics.spans(found["synced"], 100) == ([" ".join(words[:8]), " ".join(words[8:])], [(10, 15), (20, 100)])
+    assert find("The Pond - Duck Goose", "")  # the artist may be in a file's name
+    assert find(duration=120) is None
+    assert find(artistName="Lake") is None
+    assert find(trackName="Duck") is None
+    assert find(syncedLyrics=None) is None  # there's no telling when its lines are sung
+
+
 def test_notes_end_when_the_voice_does():
     midi = np.full(200, np.nan)
     midi[20:80] = 60.2
